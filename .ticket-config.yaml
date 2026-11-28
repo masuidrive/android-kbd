@@ -42,7 +42,7 @@ worktree_copy_files: []
 
 # Note template — 作業記録用。プロセス通過の証跡はセクション構造が担う
 
-# Ticket template — pdh-dev SKILL の ticket 標準構造に準拠
+# 新規 ticket は pdh/skills/pdh/SKILL.md と ticket_files の共通形式を使う。
 # このテンプレートには frontmatter が含まれていない。
 # YAML frontmatter (created_at, started_at, closed_at) は ticket.sh が自動挿入する。
 #
@@ -64,3 +64,4 @@ ticket_files:
     content: |
       ## 利用場面の試験計画
 pre_close_command: "bash pdh/scripts/pdh-ticket-ready.sh"
+worktree_mode: true

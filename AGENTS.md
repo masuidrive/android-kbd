@@ -1,10 +1,16 @@
+<!-- pdh-workflow -->
+# 新しいチケットを開くとき
+
+製品の変更・再開は `pdh/skills/pdh/SKILL.md`、共通の操作は `pdh/USAGE.md` に従う。製品固有の制約・試験・利用中の環境に関する規則はプロジェクトの CLAUDE.md・AGENTS.mdを使う。GitHub coding-bot から始めた Issue は、そのプロジェクトの bot の指示に従う。
+<!-- /pdh-workflow -->
+
 # Project Overview
 
 Read only the context needed for the current task:
 
 - Use `product-brief.md` when changing product behavior, scope, or user-facing decisions.
 - Use `technical-reference.md` when changing implementation or architecture.
-- Use `PDH-AGENTS.md` and `.agents/skills/pdh-dev/SKILL.md` for PDH ticket work and the applicable stage.
+- Use `pdh/skills/pdh/SKILL.md` and `pdh/USAGE.md` for new PDH ticket work. Existing stage tickets follow their original worktree and records.
 - Read `AGENTS.local.md` only when environment or device setup is relevant and the file exists.
 
 ## Directory Structure
@@ -14,7 +20,8 @@ app/                             # Android application module and tests
 product-brief.md                 # Product purpose and direction
 technical-reference.md           # Current implementation: how it works
 docs/
-  product-delivery-hierarchy.md  # Ticket workflow
+  product-delivery-hierarchy.md  # Legacy stage workflow reference
+pdh/                             # Versioned upstream PDH distribution
 tickets/                         # Managed by ticket.sh
   done/
 ```
@@ -34,7 +41,7 @@ tickets/                         # Managed by ticket.sh
 
 ## Project Records
 
-- Append work starts, material findings or blockers, verified milestones, and changes of direction to `progress.md` in JST using exactly `[yyyy/mm/dd HH:MM] 内容。`. Keep request checklists and detailed implementation evidence in the active ticket's `note.md` instead. In final delivery reports, provide the absolute path to `progress.md`.
+- Append work starts, material findings or blockers, verified milestones, and changes of direction to `progress.md` in JST using exactly `[yyyy/mm/dd HH:MM] 内容。`. For existing stage tickets, keep request checklists and detailed implementation evidence in the active ticket's `note.md`. For new tickets, use the shared PDH ticket files. In final delivery reports, provide the absolute path to `progress.md`.
 
 ## Development Environment
 
@@ -48,21 +55,21 @@ During implementation, run focused checks for the changed behavior. Before PDH v
 
 For gesture-routing changes, send real `MotionEvent` sequences to an attached production `KeyboardView`. Cover tap, every assigned direction, every unassigned direction, threshold crossing, return to center, cancellation, and long-press repeat behavior when applicable. Direct `KeyAction` calls, renderer tests, browser behavior, and screenshots do not prove the native touch path.
 
-Follow `PDH-AGENTS.md` for completion-report and surface evidence requirements. Test design and ticket-local-test rules are in `.agents/skills/pdh-coding/SKILL.md`.
+For new tickets, follow `pdh/skills/pdh/SKILL.md` for completion reports and surface evidence. For existing stage tickets, use their original rules.
 
 ## Public Release and Site
 
 - Publish Android builds to `masuidrive/android-kbd` GitHub Releases as a directly downloadable `.apk`; do not wrap the APK in a ZIP. Keep APK or ZIP binaries out of the website repository.
-- Unless the user explicitly requests a local-only or non-public result, after an approved human review of a release-worthy Android keyboard change, build and publish its direct APK, then synchronize and publish the product page, manual, and interactive mock without asking again solely for those routine release steps. This default starts only after the applicable PDH human review and does not replace the explicit `PDH-human-review` approval required to close the ticket.
+- Unless the user explicitly requests a local-only or non-public result, after an approved human review of a release-worthy Android keyboard change, build and publish its direct APK, then synchronize and publish the product page, manual, and interactive mock without asking again solely for those routine release steps. This default starts only after the applicable human review and does not replace explicit approval required to close the ticket.
 - Before calling an APK published, download the release asset again, compare it byte-for-byte with the local artifact, and report its absolute local path, byte size, SHA-256, package, version, supported ABI, and relevant permissions.
 - The canonical product page is `https://masuidrive.jp/products/md-kbd/`, hosted from `masuidrive/masuidrive.jp` under `docs/products/md-kbd/`. Develop it in this repository's `site/`; when a sibling checkout is available its usual destination is `../masuidrive.jp/docs/products/md-kbd/`. Before pushing the website, byte-compare `site/index.html`, `site/mock.html`, `site/manual.html`, and `site/styles.css` with the files in the publishing repository. The interactive mock lives on the product page at `#demo`; do not restore a standalone `demo.html`.
 - After publishing the site, confirm that GitHub Pages built the exact pushed commit, compare the public core files with that commit, and exercise the public mock at phone and tablet widths. Check actual input gestures, missing assets, and horizontal overflow.
 
 ## PDH Ticket Workflow
 
-Shared PDH rules are in `PDH-AGENTS.md`; stage execution and review structure are in `.agents/skills/pdh-dev/SKILL.md`. Keep only project-specific differences here.
+Shared PDH rules for new tickets are in `pdh/skills/pdh/SKILL.md` and `pdh/USAGE.md`. Keep only project-specific differences here. Existing stage tickets retain their original process in their worktree.
 
-Treat `PDH-AGENTS.md`, `.agents/skills/pdh-*`, and generic ticket tooling as upstream PDH distribution files. Do not change them to solve a product ticket. File an issue in `masuidrive/pdh` first for a generic PDH change, and apply upstream updates only through an explicitly requested `pdh-update`; keep project-specific exceptions in this file.
+Treat `pdh/` and generic ticket tooling as upstream PDH distribution files. Do not change them to solve a product ticket. File an issue in `masuidrive/pdh` first for a generic PDH change, and apply upstream updates only through an explicitly requested `pdh-update`; keep project-specific exceptions in this file. The old `PDH-AGENTS.md` and `docs/product-delivery-hierarchy.md` remain as legacy stage references.
 
 ### Affected Layers
 
