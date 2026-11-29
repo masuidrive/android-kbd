@@ -1,0 +1,210 @@
+{
+  "rows": [
+    {
+      "test": "com.masuidrive.gestureime.TextInputControllerTest::drawingImageUsesGrantedContentUriOnlyForImageCapableEditor",
+      "mode": "auto",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "JUnit pass: com.masuidrive.gestureime.TextInputControllerTest::drawingImageUsesGrantedContentUriOnlyForImageCapableEditor",
+      "runner": [
+        "bash",
+        "-c",
+        "./gradlew :app:testDebugUnitTest --offline --quiet --tests com.masuidrive.gestureime.TextInputControllerTest && cp app/build/test-results/testDebugUnitTest/TEST-com.masuidrive.gestureime.TextInputControllerTest.xml \"$1\"",
+        "_",
+        "{junit}"
+      ],
+      "sources": [
+        "app/src/test/java/com/masuidrive/gestureime/TextInputControllerTest.kt"
+      ],
+      "junit": "<testcase classname=\"com.masuidrive.gestureime.TextInputControllerTest\" name=\"drawingImageUsesGrantedContentUriOnlyForImageCapableEditor\" />",
+      "mapping": [
+        [
+          "C4",
+          "PNGのMIMEとURI権限とprivate欄拒否",
+          "auto",
+          "com.masuidrive.gestureime.TextInputControllerTest::drawingImageUsesGrantedContentUriOnlyForImageCapableEditor"
+        ]
+      ]
+    },
+    {
+      "test": "com.masuidrive.gestureime.drawing.DrawingDocumentTest::colorEraserRemovesOnlyItsColorAndAllEraserRemovesBoth",
+      "mode": "auto",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingDocumentTest::colorEraserRemovesOnlyItsColorAndAllEraserRemovesBoth",
+      "runner": [
+        "bash",
+        "-c",
+        "./gradlew :app:testDebugUnitTest --offline --quiet --tests com.masuidrive.gestureime.drawing.DrawingDocumentTest && cp app/build/test-results/testDebugUnitTest/TEST-com.masuidrive.gestureime.drawing.DrawingDocumentTest.xml \"$1\"",
+        "_",
+        "{junit}"
+      ],
+      "sources": [
+        "app/src/test/java/com/masuidrive/gestureime/drawing/DrawingDocumentTest.kt"
+      ],
+      "junit": "<testcase classname=\"com.masuidrive.gestureime.drawing.DrawingDocumentTest\" name=\"colorEraserRemovesOnlyItsColorAndAllEraserRemovesBoth\" />",
+      "mapping": [
+        [
+          "C2",
+          "色別消去と全色消去を画素で比較",
+          "auto",
+          "com.masuidrive.gestureime.drawing.DrawingDocumentTest::colorEraserRemovesOnlyItsColorAndAllEraserRemovesBoth"
+        ]
+      ]
+    },
+    {
+      "test": "com.masuidrive.gestureime.drawing.DrawingDocumentTest::eleventhPageEvictsOldestAndSelectionDoesNotReorderUntilEdit",
+      "mode": "auto",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingDocumentTest::eleventhPageEvictsOldestAndSelectionDoesNotReorderUntilEdit",
+      "runner": [
+        "bash",
+        "-c",
+        "./gradlew :app:testDebugUnitTest --offline --quiet --tests com.masuidrive.gestureime.drawing.DrawingDocumentTest && cp app/build/test-results/testDebugUnitTest/TEST-com.masuidrive.gestureime.drawing.DrawingDocumentTest.xml \"$1\"",
+        "_",
+        "{junit}"
+      ],
+      "sources": [
+        "app/src/test/java/com/masuidrive/gestureime/drawing/DrawingDocumentTest.kt"
+      ],
+      "junit": "<testcase classname=\"com.masuidrive.gestureime.drawing.DrawingDocumentTest\" name=\"eleventhPageEvictsOldestAndSelectionDoesNotReorderUntilEdit\" />",
+      "mapping": [
+        [
+          "C3",
+          "11枚目の削除と編集順序を保存後に照合",
+          "auto",
+          "com.masuidrive.gestureime.drawing.DrawingDocumentTest::eleventhPageEvictsOldestAndSelectionDoesNotReorderUntilEdit"
+        ]
+      ]
+    },
+    {
+      "test": "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::attachedCanvasDrawsWithOnePointerAndPinchesWithTwo",
+      "mode": "auto",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::attachedCanvasDrawsWithOnePointerAndPinchesWithTwo",
+      "runner": [
+        "bash",
+        "-c",
+        "./gradlew :app:testDebugUnitTest --offline --quiet --tests com.masuidrive.gestureime.drawing.DrawingPanelGestureTest && cp app/build/test-results/testDebugUnitTest/TEST-com.masuidrive.gestureime.drawing.DrawingPanelGestureTest.xml \"$1\"",
+        "_",
+        "{junit}"
+      ],
+      "sources": [
+        "app/src/test/java/com/masuidrive/gestureime/drawing/DrawingPanelGestureTest.kt"
+      ],
+      "junit": "<testcase classname=\"com.masuidrive.gestureime.drawing.DrawingPanelGestureTest\" name=\"attachedCanvasDrawsWithOnePointerAndPinchesWithTwo\" />",
+      "mapping": [
+        [
+          "C2",
+          "実Viewで一指描画と二指拡大を確認",
+          "auto",
+          "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::attachedCanvasDrawsWithOnePointerAndPinchesWithTwo"
+        ]
+      ]
+    },
+    {
+      "test": "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::footerCanUndoAndClearTheCurrentPage",
+      "mode": "auto",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::footerCanUndoAndClearTheCurrentPage",
+      "runner": [
+        "bash",
+        "-c",
+        "./gradlew :app:testDebugUnitTest --offline --quiet --tests com.masuidrive.gestureime.drawing.DrawingPanelGestureTest && cp app/build/test-results/testDebugUnitTest/TEST-com.masuidrive.gestureime.drawing.DrawingPanelGestureTest.xml \"$1\"",
+        "_",
+        "{junit}"
+      ],
+      "sources": [
+        "app/src/test/java/com/masuidrive/gestureime/drawing/DrawingPanelGestureTest.kt"
+      ],
+      "junit": "<testcase classname=\"com.masuidrive.gestureime.drawing.DrawingPanelGestureTest\" name=\"footerCanUndoAndClearTheCurrentPage\" />",
+      "mapping": [
+        [
+          "C2",
+          "取り消しと全消去を実Viewの操作で確認",
+          "auto",
+          "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::footerCanUndoAndClearTheCurrentPage"
+        ]
+      ]
+    },
+    {
+      "test": "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::longPressEraserKeepsColorChoicesInsideTheKeyboard",
+      "mode": "auto",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::longPressEraserKeepsColorChoicesInsideTheKeyboard",
+      "runner": [
+        "bash",
+        "-c",
+        "./gradlew :app:testDebugUnitTest --offline --quiet --tests com.masuidrive.gestureime.drawing.DrawingPanelGestureTest && cp app/build/test-results/testDebugUnitTest/TEST-com.masuidrive.gestureime.drawing.DrawingPanelGestureTest.xml \"$1\"",
+        "_",
+        "{junit}"
+      ],
+      "sources": [
+        "app/src/test/java/com/masuidrive/gestureime/drawing/DrawingPanelGestureTest.kt"
+      ],
+      "junit": "<testcase classname=\"com.masuidrive.gestureime.drawing.DrawingPanelGestureTest\" name=\"longPressEraserKeepsColorChoicesInsideTheKeyboard\" />",
+      "mapping": [
+        [
+          "C2",
+          "消しゴム長押しで色選択がIME内に残る",
+          "auto",
+          "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::longPressEraserKeepsColorChoicesInsideTheKeyboard"
+        ]
+      ]
+    },
+    {
+      "test": "image-commit",
+      "mode": "manual",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "Android emulator image-capable test field reported 1024x409 PNG after paste; sent-image.png matches drawing; unsupported field retained page; private field hid icon.",
+      "mapping": [
+        [
+          "C4",
+          "画像対応欄へのPNG受信と非対応欄の保持",
+          "manual",
+          "image-commit"
+        ]
+      ]
+    },
+    {
+      "test": "layout-widths",
+      "mode": "manual",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "Android emulator 412dp and 840dp, browser mock 412px and 840px: history, canvas, tools and footer fit without clipping or horizontal overflow; screenshots in evidence/.",
+      "mapping": [
+        [
+          "C5",
+          "スマホとタブレット幅で描画面を表示",
+          "manual",
+          "layout-widths"
+        ]
+      ]
+    },
+    {
+      "test": "native-entry",
+      "mode": "manual",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "Android emulator 412dp: opened drawing icon from image-capable field, returned to same QWERTY/editor; panel retained native keyboard height. Evidence android-phone.png and back-to-keyboard.png on candidate 72332749.",
+      "mapping": [
+        [
+          "C1",
+          "実IMEの通常欄でアイコンから開き戻る",
+          "manual",
+          "native-entry"
+        ]
+      ]
+    },
+    {
+      "test": "private-visibility",
+      "mode": "manual",
+      "sha": "ff1a88fb0bcf92206edc7fd258de884582a5f093",
+      "observation": "Android emulator password field showed no drawing icon; screenshot private-field.png; controller rejects commit for private editor.",
+      "mapping": [
+        [
+          "C4",
+          "パスワード欄で描画操作を非表示",
+          "manual",
+          "private-visibility"
+        ]
+      ]
+    }
+  ]
+}
