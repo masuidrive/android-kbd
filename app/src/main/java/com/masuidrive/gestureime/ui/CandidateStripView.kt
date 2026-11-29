@@ -39,6 +39,13 @@ class CandidateStripView @JvmOverloads constructor(context: Context, attrs: Attr
     }
     private val snippetAction = pickerAction(SavedValuePicker.SNIPPETS)
     private val personalInfoAction = pickerAction(SavedValuePicker.PERSONAL_INFO)
+    private val drawingAction = ImageButton(context).apply {
+        setPadding(dp(7), dp(7), dp(7), dp(7))
+        setImageResource(R.drawable.ic_drawing)
+        contentDescription = "お絵描きを開く"
+        visibility = GONE
+        setOnClickListener { onDrawingRequested?.invoke() }
+    }
     private var candidateSnapshot = CandidateUiSnapshot(0L, emptyList())
     private var inlineSuggestionViews = emptyList<View>()
     private var candidatesAlongsideInline = false
@@ -48,6 +55,7 @@ class CandidateStripView @JvmOverloads constructor(context: Context, attrs: Attr
     private var onCandidateLongPressed: ((CandidateUiLongPressEvent) -> Boolean)? = null
     private var onPickerRequested: ((SavedValuePicker) -> Unit)? = null
     private var onPickerDismissed: (() -> Unit)? = null
+    private var onDrawingRequested: (() -> Unit)? = null
 
     init {
         orientation = HORIZONTAL
@@ -56,6 +64,7 @@ class CandidateStripView @JvmOverloads constructor(context: Context, attrs: Attr
         applyThemeColors()
         addView(snippetAction, pickerActionLayout())
         addView(personalInfoAction, pickerActionLayout())
+        addView(drawingAction, pickerActionLayout())
         addView(candidateScroll, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         render()
     }
@@ -69,6 +78,7 @@ class CandidateStripView @JvmOverloads constructor(context: Context, attrs: Attr
     fun setOnCandidateLongPressed(listener: (CandidateUiLongPressEvent) -> Boolean) { onCandidateLongPressed = listener }
     fun setOnPickerRequested(listener: (SavedValuePicker) -> Unit) { onPickerRequested = listener }
     fun setOnPickerDismissed(listener: () -> Unit) { onPickerDismissed = listener }
+    fun setOnDrawingRequested(listener: () -> Unit) { onDrawingRequested = listener }
 
     fun showCandidates(snapshot: CandidateUiSnapshot, alongsideInline: Boolean = false) {
         val contentChanged = candidateSnapshot.labels != snapshot.labels
@@ -101,6 +111,7 @@ class CandidateStripView @JvmOverloads constructor(context: Context, attrs: Attr
         openPicker = activePicker
         updatePickerAction(snippetAction, SavedValuePicker.SNIPPETS)
         updatePickerAction(personalInfoAction, SavedValuePicker.PERSONAL_INFO)
+        drawingAction.visibility = if (visible) VISIBLE else GONE
     }
 
     fun showStatus(message: String) {
@@ -245,7 +256,7 @@ class CandidateStripView @JvmOverloads constructor(context: Context, attrs: Attr
 
     private fun applyPickerActionTheme() {
         val tint = ColorStateList.valueOf(context.getColor(R.color.keyboard_muted_text))
-        listOf(snippetAction, personalInfoAction).forEach { action ->
+        listOf(snippetAction, personalInfoAction, drawingAction).forEach { action ->
             action.imageTintList = tint
             action.background = null
         }

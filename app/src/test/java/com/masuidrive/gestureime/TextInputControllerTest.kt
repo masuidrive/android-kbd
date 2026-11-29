@@ -3,6 +3,7 @@ package com.masuidrive.gestureime
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
@@ -77,6 +78,25 @@ class TextInputControllerTest {
         assertEquals(InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, input.contentFlags)
         assertEquals(null, input.contextAction)
         assertTrue(input.operations.isEmpty())
+    }
+
+    @Test fun drawingImageUsesGrantedContentUriOnlyForImageCapableEditor() {
+        val image = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888)
+        controller.beginInput(EditorInfo().apply { contentMimeTypes = arrayOf("image/*") })
+        assertTrue(controller.commitDrawingImage(image))
+        assertEquals("content", input.committedContent?.contentUri?.scheme)
+        assertEquals("image/png", input.committedContent?.description?.getMimeType(0))
+        assertEquals(InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, input.contentFlags)
+        input.committedContent = null
+        controller.beginInput(EditorInfo().apply { contentMimeTypes = arrayOf("text/plain") })
+        assertFalse(controller.commitDrawingImage(image))
+        assertEquals(null, input.committedContent)
+        controller.beginInput(EditorInfo().apply {
+            contentMimeTypes = arrayOf("image/png")
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        })
+        assertFalse(controller.commitDrawingImage(image))
+        image.recycle()
     }
 
     @Test
