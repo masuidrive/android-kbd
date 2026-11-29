@@ -1,6 +1,7 @@
 ac	scenario	kind	test
 C1	実IMEの通常欄でアイコンから開き戻る	manual	native-entry
 C2	実Viewで一指描画と二指拡大を確認	auto	com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::attachedCanvasDrawsWithOnePointerAndPinchesWithTwo
+C2	取り消しと全消去を実Viewの操作で確認	auto	com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::footerCanUndoAndClearTheCurrentPage
 C2	色別消去と全色消去を画素で比較	auto	com.masuidrive.gestureime.drawing.DrawingDocumentTest::colorEraserRemovesOnlyItsColorAndAllEraserRemovesBoth
 C3	11枚目の削除と編集順序を保存後に照合	auto	com.masuidrive.gestureime.drawing.DrawingDocumentTest::eleventhPageEvictsOldestAndSelectionDoesNotReorderUntilEdit
 C4	画像対応欄へのPNG受信と非対応欄の保持	manual	image-commit
