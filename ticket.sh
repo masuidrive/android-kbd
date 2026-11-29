@@ -12,7 +12,7 @@ fi
 # Source file: src/ticket.sh
 
 # ticket.sh - Git-based Ticket Management System for Development
-# Version: 20260830.110226
+# Version: 20261016.151324
 # Built from source files
 #
 # A lightweight ticket management system that uses Git branches and Markdown files.
@@ -54,12 +54,19 @@ set -euo pipefail
 #   - Keep modifier (+): Keeps all trailing newlines
 # - Quoted strings: 'single quotes' and "double quotes"
 # - Comments: # comment (except in multiline strings)
-# - Flat structure only (no nested objects support)
+# - Flat structure, plus one level of map inside a dash list:
+#     items:
+#       - path: a.md
+#         content: |
+#           text
+#   is read as items.0.path / items.0.content (yaml_list_size counts items).
 #
 # Known limitations:
 # - Pipe multiline strings (|): May lose the final newline
 # - Folded strings (>): May lose the trailing space
-# - No support for nested objects or complex data structures
+# - No support for nested objects beyond the one list-item level above
+# - A list item's first key must carry an inline value ("- path: a.md");
+#   a block scalar has to sit on its own indented line below it
 # - No support for anchors, aliases, or tags
 # - No support for flow style mappings
 #
@@ -321,7 +328,16 @@ yaml_parse() {
     local current_path=""
     local list_index=0
     local in_list=0
-    
+
+    # One level of nesting under a list item: "- path: x" followed by indented
+    # "content: |" lines. yaml-sh is otherwise flat, and these three variables
+    # are the whole of the exception - they namespace such keys as
+    # <list>.<N>.<key> and are cleared the moment a key appears at or above the
+    # list's own indent.
+    local list_path=""
+    local list_indent=-1
+    local item_path=""
+
     local line
     local multiline_value=""
     local reading_multiline=0
@@ -329,17 +345,20 @@ yaml_parse() {
     # Declared here rather than inside the read loop below: re-running `local` on
     # the same names every iteration makes zsh dump the parameter list to stdout,
     # which corrupts the output for anyone sourcing this into zsh.
-    local type indent key value rest
+    local type indent key value rest item_key item_value
     
-    # Use temporary file to avoid process substitution (bash 3.2 compatibility)
-    local temp_yaml_output="/tmp/yaml_parse_$$.tmp"
-    _yaml_parse_awk "$file" > "$temp_yaml_output" 2>/dev/null || true
-    
-    # Ensure file exists and is not empty before processing
-    if [[ ! -f "$temp_yaml_output" ]]; then
+    # Use temporary file to avoid process substitution (bash 3.2 compatibility).
+    # mktemp rather than a name built from $$: the PID keeps two processes apart
+    # but not two subshells of one process, it says nothing about whether the
+    # path is already there as somebody else's symlink, and it assumes /tmp is
+    # both present and writable. mktemp answers all three and honours TMPDIR.
+    local temp_yaml_output
+    if ! temp_yaml_output=$(mktemp 2>/dev/null); then
         echo "Error: Failed to create temporary YAML output" >&2
+        echo "Check that TMPDIR (or /tmp) exists and is writable." >&2
         return 1
     fi
+    _yaml_parse_awk "$file" > "$temp_yaml_output" 2>/dev/null || true
     
     # Read line by line with explicit error handling for bash 5.1+ compatibility
     while IFS='' read -r line || [[ -n "$line" ]]; do
@@ -387,11 +406,22 @@ yaml_parse() {
         
         case "$type" in
             KEY)
-                # Only reset in_list if we're changing to a different key
-                if [[ "$current_path" != "$key" ]]; then
-                    in_list=0
+                if [[ -n "$item_path" ]] && [[ "$indent" -gt "$list_indent" ]]; then
+                    # Indented key belonging to the list item we are inside.
+                    # Its value may be a multiline block, which the VALUE case
+                    # below stores against current_path - so the namespaced
+                    # path has to be in place before that line arrives.
+                    current_path="${item_path}.${key}"
+                else
+                    list_path=""
+                    list_indent=-1
+                    item_path=""
+                    # Only reset in_list if we're changing to a different key
+                    if [[ "$current_path" != "$key" ]]; then
+                        in_list=0
+                    fi
+                    current_path="$key"
                 fi
-                current_path="$key"
                 if [[ -n "$value" ]]; then
                     _YAML_KEYS+=("$current_path")
                     _YAML_VALUES+=("$value")
@@ -410,20 +440,41 @@ yaml_parse() {
                 ;;
                 
             LIST)
-                if [[ $in_list -eq 0 ]]; then
-                    list_index=0
-                    in_list=1
-                else
+                # A list item's own indent is what tells a second item apart
+                # from a nested key: reading current_path here would follow the
+                # namespaced path a preceding "content:" left behind.
+                if [[ -n "$list_path" ]] && [[ "$indent" -eq "$list_indent" ]]; then
                     list_index=$((list_index + 1))
+                else
+                    list_path="$current_path"
+                    list_indent="$indent"
+                    list_index=0
                 fi
-                _YAML_KEYS+=("${current_path}.${list_index}")
+                in_list=1
+                item_path=""
+                # The raw item is stored either way: yaml_list_size counts
+                # <list>.<N> keys, so a map item that only produced
+                # <list>.<N>.<key> would make the list look empty.
+                _YAML_KEYS+=("${list_path}.${list_index}")
                 _YAML_VALUES+=("$key")  # key contains the list item
+                # "- key: value" opens a map item.
+                if [[ "$key" =~ ^([A-Za-z_][A-Za-z0-9_-]*):[[:space:]]*(.*)$ ]]; then
+                    item_path="${list_path}.${list_index}"
+                    item_key="${BASH_REMATCH[1]}"
+                    item_value="${BASH_REMATCH[2]}"
+                    item_value="${item_value%"${item_value##*[![:space:]]}"}"
+                    _YAML_KEYS+=("${item_path}.${item_key}")
+                    _YAML_VALUES+=("$item_value")
+                fi
                 ;;
                 
             ILIST)
                 if [[ $in_list -eq 0 ]]; then
                     list_index=0
                     in_list=1
+                    list_path=""
+                    list_indent=-1
+                    item_path=""
                 else
                     list_index=$((list_index + 1))
                 fi
@@ -807,6 +858,48 @@ extract_markdown_body() {
         echo
     fi
 }
+# Parse YAML text into yaml-sh's globals, so `yaml_get` can read it.
+#
+# Usage: yaml_parse_text <yaml_content>
+#
+# yaml_parse takes a file, and the frontmatter it is wanted for is already a
+# string in hand. Three callers used to bridge that with a path of their own
+# naming - /tmp/ticket_yaml.yml, /tmp/ticket_yaml_early.yml - which is a fixed
+# name in a world-writable directory, and that is two bugs rather than a style
+# problem. Two `close` runs in parallel worktrees (the arrangement this script
+# advertises) wrote and read the same file and read each other's ticket: in a
+# hundred paired dry-runs, forty-eight read the wrong frontmatter, and where the
+# other ticket's base_branch happened to name a branch that also exists here,
+# the run passed every check and aimed the squash-merge at the wrong branch. And
+# on a shared machine a name anyone can predict is a name anyone can pre-create
+# as a symlink, which `>|` then follows - the removal afterwards takes the
+# symlink, not the file it clobbered.
+#
+# mktemp answers both: a name nobody else knows, created with O_EXCL, under
+# TMPDIR where the caller put it. A failure to make one stops the caller rather
+# than letting it read a file it did not write - which is what the whole problem
+# was.
+#
+# Returns yaml_parse's own status, so callers behave exactly as they did when
+# they called it directly.
+yaml_parse_text() {
+    local content="$1"
+    local tmp
+    if ! tmp=$(mktemp 2>/dev/null); then
+        echo "Error: could not create a temporary file to read the ticket's frontmatter" >&2
+        echo "Check that TMPDIR (or /tmp) exists and is writable." >&2
+        return 1
+    fi
+
+    local status=0
+    printf '%s\n' "$content" > "$tmp" || status=$?
+    if [[ "$status" -eq 0 ]]; then
+        yaml_parse "$tmp" || status=$?
+    fi
+    rm -f "$tmp"
+    return "$status"
+}
+
 # --- utils.sh ---
 
 # Utility functions for ticket.sh
@@ -1045,7 +1138,13 @@ check_main_repo_ready() {
     local default_branch="$2"
 
     local main_branch
-    main_branch=$(git -C "$main_repo" symbolic-ref --short HEAD 2>/dev/null)
+    # A detached HEAD is exactly what the message below is for, so the read must
+    # not be what ends the run. Bare, it only survives because every caller
+    # invokes us inside an `|| return 1`, which suppresses errexit through the
+    # whole function body; called plainly, `set -e` would stop here instead -
+    # with git's message already discarded, so nothing would be printed at all.
+    # Make that independent of the caller.
+    main_branch=$(git -C "$main_repo" symbolic-ref --short HEAD 2>/dev/null || true)
     if [[ -z "$main_branch" ]]; then
         echo "Error: Cannot determine main repo HEAD at '$main_repo' (detached or invalid)" >&2
         return 1
@@ -1121,6 +1220,127 @@ ticket_name_from_path() {
     fi
 }
 
+# Read a ticket's `branch:` frontmatter override off a stream.
+#
+# awk over the frontmatter rather than yaml-sh, for the same reason
+# started_at_on_branch does it: yaml_parse writes to globals that the caller is
+# usually in the middle of using for the config, and a helper that quietly
+# replaced the config under its caller would be a trap.
+#
+# Prints nothing when the field is absent, empty, or null.
+_ticket_branch_from_stream() {
+    awk '
+        /^---[[:space:]]*$/ { fence++; if (fence > 1) exit; next }
+        fence == 1 && /^branch:/ {
+            sub(/^branch:[[:space:]]*/, "")
+            sub(/[[:space:]]+#.*$/, "")
+            sub(/[[:space:]]+$/, "")
+            gsub(/^["'"'"']|["'"'"']$/, "")
+            if ($0 == "null" || $0 == "~") exit
+            print
+            exit
+        }'
+}
+
+# The branch a ticket names for itself, or nothing when it names none.
+#
+# Usage: ticket_branch_override <ticket_file>
+ticket_branch_override() {
+    local ticket_file="$1"
+    [[ -f "$ticket_file" ]] || return 0
+    _ticket_branch_from_stream < "$ticket_file"
+}
+
+# The feature branch a ticket belongs on: its `branch:` override when it has
+# one, otherwise the historical {branch_prefix}<ticket-name>.
+#
+# Every command that needs to name a ticket's branch goes through here, so a
+# ticket whose branch was created by something else - a CI bot that checked out
+# agent/issue-12 before ticket.sh ever saw it - is not a ticket ticket.sh has
+# to be talked out of managing.
+#
+# Usage: ticket_branch_name <ticket_file> <branch_prefix> <ticket_name>
+ticket_branch_name() {
+    local ticket_file="$1"
+    local branch_prefix="$2"
+    local ticket_name="$3"
+
+    local override
+    override=$(ticket_branch_override "$ticket_file")
+    if [[ -n "$override" ]]; then
+        echo "$override"
+    else
+        echo "${branch_prefix}${ticket_name}"
+    fi
+}
+
+# The name of the ticket whose frontmatter claims <branch>, if any.
+#
+# This is the reverse of ticket_branch_name, and it has to be a scan: the
+# branch name carries no trace of which ticket chose it. Only tickets with an
+# explicit `branch:` can match, so the common prefix-named ticket never pays
+# for this - callers try the prefix first and come here only when that failed.
+#
+# Usage: ticket_claiming_branch <branch> <tickets_dir>
+ticket_claiming_branch() {
+    local branch="$1"
+    local tickets_dir="$2"
+
+    [[ -n "$branch" ]] || return 1
+
+    local f
+    for f in "${tickets_dir}"/*/ticket.md \
+             "${tickets_dir}"/*.md \
+             "${tickets_dir}"/done/*/ticket.md \
+             "${tickets_dir}"/done/*.md; do
+        [[ -f "$f" ]] || continue
+        if [[ "$(ticket_branch_override "$f")" == "$branch" ]]; then
+            ticket_name_from_path "$f"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# The ticket that belongs to <branch>: the prefix stripped off when that names
+# a ticket that exists, otherwise whichever ticket claims the branch by name.
+#
+# Falls back to the bare prefix strip when neither finds a file, because the
+# callers that fail here ("no ticket found for branch X") need to name the file
+# they looked for. Returns 1 only when the branch is neither prefixed nor
+# claimed - which is a caller's cue that this is not a ticket branch at all.
+#
+# Usage: ticket_name_for_branch <branch> <tickets_dir> <branch_prefix>
+ticket_name_for_branch() {
+    local branch="$1"
+    local tickets_dir="$2"
+    local branch_prefix="$3"
+
+    local stripped=""
+    if [[ -n "$branch_prefix" ]] && [[ "$branch" == "${branch_prefix}"* ]]; then
+        stripped="${branch#"$branch_prefix"}"
+        if [[ -f "${tickets_dir}/${stripped}/ticket.md" ]] || \
+           [[ -f "${tickets_dir}/done/${stripped}/ticket.md" ]] || \
+           [[ -f "${tickets_dir}/${stripped}.md" ]] || \
+           [[ -f "${tickets_dir}/done/${stripped}.md" ]]; then
+            echo "$stripped"
+            return 0
+        fi
+    fi
+
+    local claimed
+    if claimed=$(ticket_claiming_branch "$branch" "$tickets_dir"); then
+        echo "$claimed"
+        return 0
+    fi
+
+    if [[ -n "$stripped" ]]; then
+        echo "$stripped"
+        return 0
+    fi
+    return 1
+}
+
 # Read started_at out of a ticket file as it stands on <branch>, without
 # checking anything out. Prints nothing when the branch has no such file, or
 # when the value is null.
@@ -1181,6 +1401,45 @@ drop_untracked_if_unchanged() {
     [[ "$current_hash" == "$expected_hash" ]] || return 1
 
     rm -f "${wt}/${rel_path}"
+}
+
+# Does <branch> carry anything beyond <base> other than the named files?
+#
+# Returns 0 when every path touched by any commit in <base>..<branch> is one of
+# the given <rel> paths, non-zero otherwise - including when the question cannot
+# be answered, since a caller that uses this to decide whether to move a branch
+# should hear "no" rather than a guess.
+#
+# This is what tells a ticket's own bookkeeping apart from somebody's work. The
+# commits are listed rather than diffed, because a file added on the branch and
+# deleted again leaves no net diff while its commits still land wherever the
+# branch is merged.
+#
+# Usage: branch_carries_only <repo> <base> <branch> [<rel>...]
+branch_carries_only() {
+    local repo="$1"
+    local base="$2"
+    local branch="$3"
+    shift 3
+
+    local touched
+    touched=$(git -C "$repo" log --format= --name-only "${base}..${branch}" 2>/dev/null) || return 1
+
+    local line rel found
+    while IFS= read -r line; do
+        [[ -z "$line" ]] && continue
+        found=false
+        for rel in "$@"; do
+            [[ -z "$rel" ]] && continue
+            if [[ "$line" == "$rel" ]]; then
+                found=true
+                break
+            fi
+        done
+        [[ "$found" == "true" ]] || return 1
+    done <<< "$touched"
+
+    return 0
 }
 
 # Fast-forward <branch> to <commit-ish>.
@@ -1299,7 +1558,9 @@ convert_utc_to_local() {
 
 # Get configuration file path with priority: .yaml > .yml
 get_config_file() {
-    if [[ -f ".ticket-config.yaml" ]]; then
+    if [[ -n "${pdh_legacy_config:-}" ]]; then
+        echo "$pdh_legacy_config"
+    elif [[ -f ".ticket-config.yaml" ]]; then
         echo ".ticket-config.yaml"
     elif [[ -f ".ticket-config.yml" ]]; then
         echo ".ticket-config.yml"
@@ -1308,6 +1569,201 @@ get_config_file() {
         echo ".ticket-config.yaml"
     fi
 }
+
+pdh_legacy_config=""
+pdh_allow_legacy_bot_new() {
+    local issue=${ISSUE_NUMBER:-}
+    local slug=$1 branch=$2
+    [[ -f .pdh-legacy/ticket-config.yaml && -f .github/workflows/coding-bot.yml ]] || return 1
+    if [[ "${PDH_USE_LEGACY_TICKETS:-}" == "1" ]]; then
+        [[ "$slug" =~ ^issue-[1-9][0-9]*$ && "$branch" == "agent/$slug" ]]
+        return $?
+    fi
+    [[ "${GITHUB_ACTIONS:-}" == "true" && "$issue" =~ ^[1-9][0-9]*$ &&
+       "$slug" == "issue-$issue" && "$branch" == "agent/issue-$issue" ]]
+}
+
+pdh_select_bot_config() {
+    local input=${1:-} mode=${2:-committed} name path first
+    [[ -f .github/workflows/coding-bot.yml && -f .pdh-legacy/ticket-config.yaml ]] || return 0
+    if [[ -z "$input" && -L "$CURRENT_TICKET_LINK" ]]; then
+        input=$(readlink "$CURRENT_TICKET_LINK")
+    fi
+    if [[ -z "$input" ]]; then
+        input=$(ticket_name_for_branch "$(get_current_branch)" tickets "$DEFAULT_BRANCH_PREFIX") || return 0
+    fi
+    name=$(extract_ticket_name "$input")
+    [[ "$name" =~ ^[A-Za-z0-9._-]+$ ]] || return 0
+    # A later edit, a missing scope, or the new-command environment cannot make
+    # a newly created ticket eligible for the old close rules.
+    [[ "$name" =~ ^[0-9]{6}-[0-9]{6}-issue-[1-9][0-9]*$ ]] || return 0
+    path="tickets/$name/ticket.md"
+    first=$(git log --diff-filter=A --format=%H HEAD -- "$path" | tail -1)
+    if [[ -n "$first" ]]; then
+        git show "$first:$path" | pdh_has_legacy_marker || return 0
+    elif [[ "$mode" == "start" && -f "$path" ]]; then
+        pdh_has_legacy_marker < "$path" || return 0
+    else
+        return 0
+    fi
+    pdh_legacy_config=.pdh-legacy/ticket-config.yaml
+}
+
+pdh_has_legacy_marker() {
+    awk 'NR == 1 && $0 != "---" { exit }
+         NR > 1 && $0 == "---" { exit }
+         $0 == "pdh_workflow: legacy-bot" { found=1 }
+         END { exit !found }'
+}
+
+# Run the project's own check before a close is allowed to proceed.
+#
+# Usage: pre_close_run <command> <ticket_name> <ticket_dir> <ticket_file> \
+#                      <feature_branch> <base_branch>
+#
+# <command> is the single shell line the project put in `pre_close_command`.
+# Empty (or the `null` yaml_get hands back for a key written with no value) means
+# the project declared no check, which is the default and passes without running
+# anything.
+#
+# The command's stdout and stderr are left alone, so its own messages reach the
+# person closing the ticket as written. A wrapper that captured and reformatted
+# them could only add a layer to read through: the project knows what its check
+# found, and this does not.
+#
+# Everything about the ticket the check would otherwise have to guess at is
+# exported for it. TICKET_DIR is empty for a legacy flat-layout ticket, which has
+# no directory - TICKET_FILE is the one that answers "where is the ticket" in
+# both layouts.
+pre_close_run() {
+    local command="$1"
+    local ticket_name="$2"
+    local ticket_dir="$3"
+    local ticket_file="$4"
+    local feature_branch="$5"
+    local base_branch="$6"
+
+    [[ -z "$command" || "$command" == "null" ]] && return 0
+
+    echo "Running pre_close_command: $command"
+
+    # A subshell, so a check that cd's somewhere or sets a variable cannot
+    # change the close that continues after it. errexit and friends are turned
+    # off inside it because the value is one line of shell written by the
+    # project, and `set -e` would give `grep -q x f && echo ok` a meaning its
+    # author did not write; what is judged is the line's own exit status.
+    local status=0
+    (
+        set +e +u +o pipefail
+        export TICKET_NAME="$ticket_name"
+        export TICKET_DIR="$ticket_dir"
+        export TICKET_FILE="$ticket_file"
+        export TICKET_BRANCH="$feature_branch"
+        export TICKET_BASE_BRANCH="$base_branch"
+        eval "$command"
+    ) || status=$?
+
+    if [[ "$status" -ne 0 ]]; then
+        echo "" >&2
+        echo "Error: pre_close_command failed (exit $status)" >&2
+        echo "  $command" >&2
+        echo "This is the project's own check, and what it reports above is the reason." >&2
+        echo "Fix that and run close again. --force does not bypass it: --force speaks" >&2
+        echo "to the state of the Git tree, and the project put this check in the way of" >&2
+        echo "close on purpose." >&2
+        return 1
+    fi
+
+    return 0
+}
+
+
+# Run the project's own preparation inside a worktree `start` has just created.
+#
+# Usage: post_start_run <command> <worktree_path> <ticket_name> <ticket_dir> \
+#                       <ticket_file> <feature_branch> <base_branch>
+#
+# <command> is the single shell line the project put in `post_start_command`.
+# Empty (or `null`, which is what yaml_get hands back for a key written with no
+# value) means the project declared nothing, which is the default.
+#
+# This is the counterpart of pre_close_run, and the one way it differs is the
+# important part: a failure here does not stop anything. `pre_close_command` is
+# a check - its whole job is to refuse. This is preparation, and the worktree is
+# already built by the time it runs, so stopping would mean a transient npm
+# registry error could leave a ticket that cannot be opened at all. A warning
+# that says what to re-run leaves the worktree usable and the problem visible.
+# So this always returns 0, and the caller does not test it.
+post_start_run() {
+    local command="$1"
+    local wt_path="$2"
+    local ticket_name="$3"
+    local ticket_dir="$4"
+    local ticket_file="$5"
+    local feature_branch="$6"
+    local base_branch="$7"
+
+    [[ -z "$command" || "$command" == "null" ]] && return 0
+
+    echo "Running post_start_command: $command"
+
+    # A subshell, for the same reasons as in pre_close_run: the line is shell
+    # written elsewhere, errexit would give `test -d x && npm ci` a meaning its
+    # author did not write, and a command that cd's somewhere has no business
+    # changing the rest of start. The cd is the point here, though - the files
+    # this installs belong in the new worktree, not in the main checkout the
+    # caller is standing in.
+    local status=0
+    (
+        set +e +u +o pipefail
+        cd "$wt_path" || exit 1
+        export TICKET_NAME="$ticket_name"
+        export TICKET_DIR="$ticket_dir"
+        export TICKET_FILE="$ticket_file"
+        export TICKET_BRANCH="$feature_branch"
+        export TICKET_BASE_BRANCH="$base_branch"
+        eval "$command"
+    ) || status=$?
+
+    if [[ "$status" -ne 0 ]]; then
+        echo "Warning: post_start_command failed (exit $status)" >&2
+        echo "  $command" >&2
+        echo "The worktree is ready and the ticket is started - only this preparation" >&2
+        echo "step did not finish. Fix what it reports above and run it yourself:" >&2
+        echo "  cd $wt_path && $command" >&2
+    fi
+
+    return 0
+}
+
+# The base branch a ticket names, resolved.
+#
+# Reads `base_branch`, falls back to the historical `merge_to`, and treats both
+# an empty/null value and the literal `default` (any case) as "whatever the
+# config calls the default branch". Three commands asked this question with
+# three copies of the same cascade; `close --no-merge` now asks it twice, once
+# for a ticket that is still open and once for one already in done/, which is
+# one copy too many to keep writing out.
+#
+# Usage: ticket_base_from_frontmatter <frontmatter-text> <default_branch>
+ticket_base_from_frontmatter() {
+    local fm="$1"
+    local default_branch="$2"
+
+    local base
+    base=$(get_yaml_field "$fm" "base_branch")
+    if is_null_or_empty "$base" || \
+       [[ "$(echo "$base" | tr '[:upper:]' '[:lower:]')" == "default" ]]; then
+        base=$(get_yaml_field "$fm" "merge_to")
+    fi
+    local lower
+    lower=$(echo "$base" | tr '[:upper:]' '[:lower:]')
+    if is_null_or_empty "$base" || [[ "$lower" == "default" ]]; then
+        base="$default_branch"
+    fi
+    echo "$base"
+}
+
 # --- checklist.sh ---
 
 # checklist.sh - find unchecked checklist items in a ticket's files.
@@ -1966,6 +2422,193 @@ checklist_gate() {
     return 1
 }
 
+# --- append-only.sh ---
+
+# append-only.sh - refuse a close that took lines back out of a ticket file the
+# project declared append-only.
+#
+# Some per-ticket files are a record of how the work went, not a description of
+# where it stands: a progress log is worth keeping precisely because nobody went
+# back and tidied the wrong turns out of it. Nothing enforced that. A project
+# can run such a check in its own test suite, but the runs that most need it are
+# the ones that stop at a human gate before the tests ever run. `close` is the
+# command that always happens, and it already knows which branch belongs to
+# which ticket, so the count belongs here.
+#
+# What is judged is not "did some commit remove a line" but "is a line that was
+# removed still missing". Those come apart the moment you try to fix a
+# violation: history is not to be rewritten, so the only repair available is to
+# append the lines again - and a rule that looked at commits alone would go on
+# failing after the repair, leaving amend-and-force-push as the sole way out.
+# That is the opposite of what a file kept for its history wants. So each
+# removed line is forgiven once it is back in the file, whatever route it took
+# to get there.
+#
+# A modified line therefore counts as a removal: its old text is gone from the
+# file. That is the intended reading. Append-only means a line already written
+# is not edited afterwards; a typo fix in yesterday's entry is exactly the small
+# rewrite this is meant to catch, and the way to record the correction is a new
+# line saying so.
+#
+# Only committed history is read, and forgiveness is measured against the file
+# as it stands in the working tree - the copy the author is looking at and can
+# still add to.
+
+# Resolve the ref to measure "since this branch started" against.
+#
+# The remote-tracking ref is tried first: on CI the base branch commonly exists
+# only as <repository>/<base>, with nothing ever checked out locally, and a gate
+# that silently does nothing when its ref is missing is worse than no gate at
+# all. Falls back to the local branch, and returns 1 when neither exists so the
+# caller can say so out loud rather than pass by default.
+#
+# Usage: append_only_base_ref <base_branch> <repository>
+append_only_base_ref() {
+    local base="$1"
+    local repository="$2"
+
+    [[ -n "$base" ]] || return 1
+
+    if [[ -n "$repository" ]] && \
+       git rev-parse --verify --quiet "refs/remotes/${repository}/${base}" >/dev/null 2>&1; then
+        echo "${repository}/${base}"
+        return 0
+    fi
+    if git rev-parse --verify --quiet "refs/heads/${base}" >/dev/null 2>&1; then
+        echo "$base"
+        return 0
+    fi
+    return 1
+}
+
+# Print the lines one commit removed from one file, without their leading '-'.
+#
+# The hunk-body state machine is what makes a removed line that itself begins
+# with '--' distinguishable from the patch's own '--- a/path' header: inside a
+# hunk, every '-' is a deletion, and the headers only ever appear outside one.
+# -U0 keeps context lines out of the way entirely.
+#
+# Usage: _append_only_removed_lines <sha> <file>
+_append_only_removed_lines() {
+    local sha="$1"
+    local file="$2"
+
+    git show --format= -U0 "$sha" -- "$file" 2>/dev/null | awk '
+        /^diff --git / { in_hunk = 0; next }
+        /^@@/          { in_hunk = 1; next }
+        in_hunk && /^-/ { print substr($0, 2) }
+    '
+}
+
+# List the commits since <base_ref> that removed lines from <file> which are
+# still not in it.
+#
+# Prints one record per offending commit, oldest first:
+#   <short-sha><TAB><subject><TAB><n><TAB><first missing line>
+# and nothing at all when every removal has since been put back.
+#
+# Merge commits produce no diff output here by default and so contribute
+# nothing. That is the right answer rather than a gap: the commits a merge
+# brought in are themselves reachable from HEAD, so their removals are already
+# counted once, and counting the merge as well would report them twice.
+#
+# Usage: append_only_violations <base_ref> <file>
+append_only_violations() {
+    local base_ref="$1"
+    local file="$2"
+
+    # Temp files rather than `< <(git log ...)`: process substitution feeding a
+    # read loop is the pattern that hangs bash 3.2 on macOS, and this runs on
+    # the way to every close.
+    local commits_file removed_file missing_file
+    commits_file=$(mktemp)
+    removed_file=$(mktemp)
+    missing_file=$(mktemp)
+
+    git log --reverse --format='%H' "${base_ref}..HEAD" -- "$file" > "$commits_file" 2>/dev/null || true
+
+    local sha count first subject
+    while IFS= read -r sha; do
+        [[ -n "$sha" ]] || continue
+
+        _append_only_removed_lines "$sha" "$file" > "$removed_file"
+        [[ -s "$removed_file" ]] || continue
+
+        # Drop every removed line that the file carries today. Whole-line
+        # matching, so a line that merely reappears inside a longer one does
+        # not count as restored.
+        awk 'NR == FNR { have[$0] = 1; next } !($0 in have)' "$file" "$removed_file" > "$missing_file"
+        [[ -s "$missing_file" ]] || continue
+
+        count=$(awk 'END { print NR }' "$missing_file")
+        first=$(awk 'NR == 1 { print; exit }' "$missing_file")
+        # One unreadable subject is not worth ending the whole report over -
+        # and left bare it would, in any caller that does not happen to wrap
+        # this function in a condition.
+        subject=$(git show -s --format='%s' "$sha" 2>/dev/null || true)
+        printf '%s\t%s\t%s\t%s\n' "$(git rev-parse --short "$sha")" "$subject" "$count" "$first"
+    done < "$commits_file"
+
+    rm -f "$commits_file" "$removed_file" "$missing_file"
+}
+
+# Report on every append-only file of one ticket, and judge them.
+#
+# Returns 0 when nothing is missing - including when there is nothing to look
+# at, because a ticket that never got the file simply has nothing to protect.
+# Making the file's presence mandatory is a different rule and would need its
+# own key. Returns 1 when at least one declared file is missing lines it once
+# had.
+#
+# Usage: append_only_check <base_ref> <ticket_dir> <path>...
+append_only_check() {
+    local base_ref="$1"; shift
+    local ticket_dir="$1"; shift
+
+    local clean=true
+    local rel file record sha subject count first header_shown
+
+    for rel in "$@"; do
+        [[ -n "$rel" ]] || continue
+        file="${ticket_dir}/${rel}"
+        [[ -f "$file" ]] || continue
+
+        local hits_file
+        hits_file=$(mktemp)
+        append_only_violations "$base_ref" "$file" > "$hits_file"
+
+        header_shown=false
+        while IFS=$'\t' read -r sha subject count first; do
+            [[ -n "$sha" ]] || continue
+            if [[ "$header_shown" == "false" ]]; then
+                echo "✗ Append-only file is missing lines it used to have: $file"
+                header_shown=true
+                clean=false
+            fi
+            printf '    %s  %s line(s) gone  %s\n' "$sha" "$count" "$subject"
+            printf '        %s\n' "$first"
+            [[ "$count" -gt 1 ]] && printf '        ... and %s more\n' "$((count - 1))"
+        done < "$hits_file"
+
+        rm -f "$hits_file"
+    done
+
+    if [[ "$clean" == "false" ]]; then
+        cat << EOF
+
+These files are append-only for this branch (config: append_only_files).
+Append the missing lines again, in a new commit - do not rewrite the commits
+that removed them. Putting a line back is enough: what is judged is whether the
+line is in the file now, not whether some commit once took it out. A record of
+what was tried is the point of the file, and an edited-clean version of it is
+what this check exists to stop.
+Measured against '${base_ref}'.
+EOF
+        return 1
+    fi
+    return 0
+}
+
 # === Main Script ===
 
 
@@ -1977,7 +2620,7 @@ if [ -z "${BASH_VERSION:-}" ]; then
 fi
 
 # ticket.sh - Git-based Ticket Management System for Development
-# Version: 20260830.110226
+# Version: 20261016.151324
 #
 # A lightweight ticket management system that uses Git branches and Markdown files.
 # Perfect for small teams, solo developers, and AI coding assistants.
@@ -2069,7 +2712,7 @@ SCRIPT_COMMAND=$(get_script_command)
 
 
 # Global variables
-VERSION="20260830.110226"  # This will be replaced during build
+VERSION="20261016.151324"  # This will be replaced during build
 CONFIG_FILE=""  # Will be set dynamically by get_config_file()
 CURRENT_TICKET_LINK="current-ticket.md"
 CURRENT_NOTE_LINK="current-note.md"
@@ -2090,6 +2733,8 @@ DEFAULT_WORKTREE_MODE="false"
 DEFAULT_WORKTREE_DIR=""  # Empty means auto: ../<project-name>.worktrees
 DEFAULT_NO_VERIFY="false"  # Run Git hooks on commits ticket.sh makes itself
 DEFAULT_REQUIRE_CHECKLIST="false"  # close does not judge the ticket/note checklists
+DEFAULT_PRE_CLOSE_COMMAND=""  # no project check runs before close
+DEFAULT_POST_START_COMMAND=""  # no project preparation runs after a worktree is made
 DEFAULT_CONTENT='# Ticket Overview
 
 Write the overview and tasks for this ticket here.
@@ -2106,6 +2751,12 @@ Write the overview and tasks for this ticket here.
 ## Notes
 
 Additional notes or requirements.'
+
+# The config's ticket_files entries, filled by config_read_ticket_files.
+# Declared here so a command that never reads the config still has an empty
+# array to walk instead of an unset name under `set -u`.
+TICKET_FILE_PATHS=()
+TICKET_FILE_CONTENTS=()
 
 # Get dynamic script command name based on how script was invoked
 get_script_command() {
@@ -2131,6 +2782,50 @@ get_script_command() {
 
 # Set dynamic script command at startup
 SCRIPT_COMMAND=$(get_script_command)
+
+# Last-resort diagnostic for a run that ends without saying why.
+#
+# Under `set -e` an unhandled failure ends the script right where it happens.
+# When the failing command had its stderr discarded - the `git` probes do that,
+# because a miss is an ordinary outcome for them - the caller is left with an
+# exit code and nothing else, and an agent calling us cannot tell a bug here
+# from its own misuse. The EXIT trap still runs in that case, so name the
+# command that failed.
+#
+# Only the crash codes speak: 126 (not executable), 127 (command not found) and
+# 128 (`git` fatal, and what a miss like the above yields). Every deliberate
+# failure in this script leaves through `exit`/`return` with 1..6 and a signal
+# leaves with 129 or above, so both stay as quiet as they were.
+#
+# The ERR trap only records; `set -E` is what carries it into functions. bash
+# runs it inside the subshell of a command substitution too, but a recording
+# made there dies with the subshell, so the many `$(... 2>/dev/null)` reads
+# whose failure is handled are unaffected.
+TICKET_LAST_FAILED_COMMAND=""
+
+ticket_record_failed_command() {
+    TICKET_LAST_FAILED_COMMAND="${1:-?}: ${2:-?}"
+}
+
+ticket_report_unexpected_exit() {
+    local code=$?
+    case "$code" in
+        126|127|128)
+            echo "Error: $SCRIPT_COMMAND stopped unexpectedly (exit $code)" >&2
+            if [[ -n "$TICKET_LAST_FAILED_COMMAND" ]]; then
+                echo "Last failing command: $TICKET_LAST_FAILED_COMMAND" >&2
+            fi
+            echo "The command did not finish, and nothing further was attempted." >&2
+            echo "If this looks like a bug in $SCRIPT_COMMAND, please report it with what you ran:" >&2
+            echo "  https://github.com/masuidrive/ticket.sh/issues" >&2
+            ;;
+    esac
+    exit "$code"
+}
+
+set -E
+trap 'ticket_record_failed_command "${BASH_SOURCE[0]##*/}:${LINENO}" "$BASH_COMMAND"' ERR
+trap ticket_report_unexpected_exit EXIT
 
 # Show usage information
 show_usage() {
@@ -2165,28 +2860,46 @@ be recognized by every command; they are never auto-migrated.
 ## Usage
 
 - \`$SCRIPT_COMMAND init\` - Initialize system (create config, directories, .gitignore)
-- \`$SCRIPT_COMMAND new <slug> [--epic <epic-slug>] [--created-at <YYMMDD-hhmmss>]\` - Create new ticket file (slug: lowercase, numbers, hyphens only; --created-at overrides the timestamp, used as filename prefix and UTC created_at)
+- \`$SCRIPT_COMMAND new <slug> [--epic <epic-slug>] [--branch <name>] [--created-at <YYMMDD-hhmmss>]\` - Create new ticket file (slug: lowercase, numbers, hyphens only; --created-at overrides the timestamp, used as filename prefix and UTC created_at)
+  - \`--branch <name>\` writes \`branch: <name>\` into the frontmatter, making that the ticket's feature branch instead of \`{branch_prefix}<ticket-name>\`. The name is validated with \`git check-ref-format\`. Use it when the branch name comes from outside - a bot that derives \`agent/issue-12\` from an issue number - so every command works on the ticket as usual instead of around it.
+  - With \`ticket_files\` in config, the declared files are created in the ticket directory alongside \`note.md\`.
 - \`$SCRIPT_COMMAND list [--status STATUS] [--count N]\` - List tickets (default: todo + doing, count: 20)
-  - A ticket the current branch calls \`todo\` is checked against \`{branch_prefix}<name>\` before being believed. If that branch carries a \`started_at\`, the ticket is \`doing\` and the line \`started_at_only_on: <branch>\` says the timestamp lives only there - which happens when \`start\`'s fast-forward onto the base branch was skipped.
-- \`$SCRIPT_COMMAND start [--worktree] [--copy-file <path>]... <ticket-name>\` - Start working on ticket (creates or switches to feature branch, --worktree creates a separate worktree)
+  - A ticket the current branch calls \`todo\` is checked against its branch (\`branch:\` if set, else \`{branch_prefix}<name>\`) before being believed. If that branch carries a \`started_at\`, the ticket is \`doing\` and the line \`started_at_only_on: <branch>\` says the timestamp lives only there - which happens when \`start\`'s fast-forward onto the base branch was skipped.
+- \`$SCRIPT_COMMAND start [--worktree|--no-worktree] [--no-post-start] [--copy-file <path>]... <ticket-name>\` - Start working on ticket (creates or switches to feature branch, --worktree creates a separate worktree)
   - With \`--worktree\`: **cd to the worktree directory after start; cd back to the main repo after close.** In environments where cwd resets each command (e.g. LLM agents), cd must be re-run every time.
+  - \`--no-worktree\` turns \`worktree_mode: true\` off for this one call, so \`start\` switches branches in the current checkout as it would without the setting. For a caller that owns its whole checkout and works one ticket in it - a CI runner - a worktree protects nobody, and creating one would leave the work in the original checkout while the ticket's branch lived elsewhere. Passing both flags is an error, not a preference.
+  - When the current branch is the one the ticket's \`branch:\` names, the ticket is there, and the base branch has no copy of it, \`start\` stays on that branch instead of switching to the base: it stamps \`started_at\`, commits it there, and skips the fast-forward with a line saying why. Switching would walk away from the only copy of the ticket. Running it again resumes rather than re-stamps.
   - \`start\` commits \`started_at\` on the feature branch and fast-forwards the base branch onto that commit, so the ticket shows as \`doing\` from the base branch too. Nothing is pushed: the base branch reaches the remote on close. If the base branch has moved on, the fast-forward is skipped with a note and the start time stays on the feature branch.
+  - \`post_start_command\` (one shell line in config) is the project's own preparation, run at the new worktree's root after \`worktree_copy_files\`, for what a copy cannot produce - the directories a package manager builds. Only on the run that **creates** the worktree, never when \`start\` makes none, and skippable for one call with \`--no-post-start\`. A failure does **not** stop \`start\`: the worktree is already built, so you get a warning, the command's output and the line to re-run, rather than a ticket you cannot open because a registry was down. \`TICKET_NAME\`, \`TICKET_DIR\`, \`TICKET_FILE\`, \`TICKET_BRANCH\` and \`TICKET_BASE_BRANCH\` are exported for it, and its output comes before the \`Active ticket paths:\` block.
   - \`--copy-file <path>\` (repeatable) copies the given file from the main repo into the new worktree, appended to the \`worktree_copy_files\` config list. Only applied when a worktree is created. Existing files in the target are never overwritten; missing sources warn and continue. Typical use: bringing gitignored \`.env\` into the worktree.
-- \`$SCRIPT_COMMAND restore\` - Restore current-ticket.md symlink from branch name
+- \`$SCRIPT_COMMAND restore\` - Restore current-ticket.md symlink from branch name (a branch named by some ticket's \`branch:\` resolves too, not only \`{branch_prefix}*\`)
 - \`$SCRIPT_COMMAND check [--require "<group name>"]\` - Check current directory and ticket/branch synchronization status
   - Also reports the checklists in **both** the ticket body (its \`## Tasks\` list) and the note, listed per file. Every checkbox is grouped by the nearest preceding heading above it. \`- [x]\` is done, \`- [ ]\` is unchecked, and \`- [-] ... - skip: <reason>\` marks an item that does not apply to this ticket (a \`[-]\` with no reason counts as unchecked). Checkboxes inside code blocks are ignored; ones merely nested under another item are not. The ticket's YAML frontmatter is skipped, so a \`- [ ]\` inside a multi-line \`description\` is not counted.
   - Plain \`check\` never fails on an unfinished checklist - mid-ticket, the later groups being empty is the normal state. With \`require_checklist_groups\` set, it also shows where those groups stand (a missing one as \`missing  (close will refuse)\`), and still exits 0.
+  - With \`append_only_files\` set, it also reports any line one of those files used to hold and no longer does, naming the commit that removed it, and still exits 0. Seeing it here is what lets you append the lines again while the branch is still yours to add to; \`close\` is where it is refused.
   - \`--require "<group name>"\` judges that one group and exits 1 if anything in it is unchecked. The name matches heading text in either file, so callers name the stage, not the file. Use it when the caller knows which stage the work is at; ticket.sh has no notion of stages. A name that matches no group is an error, not a pass, so a typo cannot become a check that always succeeds.
-- \`$SCRIPT_COMMAND close [--no-push] [--force|-f] [--no-delete-remote] [--keep-worktree] [--dry-run|-n]\` - Complete current ticket (squash merge to default branch)
+- \`$SCRIPT_COMMAND decision [--backend claude|codex|responses] [--send SHA256]\` - Preview or send PDH independent acceptance from the active feature branch.
+- \`$SCRIPT_COMMAND close [--no-push] [--force|-f] [--no-delete-remote] [--delete-worktree] [--dry-run|-n]\` - Complete current ticket (squash merge to default branch)
   - \`--dry-run\` (\`-n\`) runs all preflight checks (clean working dir, branch, ticket state, base_branch existence, worktree main repo state) and exits before any commit/merge. Useful for catching format mistakes or stale state before the real close. Note: pre-commit hooks are NOT executed by --dry-run.
   - The squash commit's subject is \`[<ticket-name>] <description>\` (description folded onto one line), and its body is the ticket's **Markdown body only** - the YAML frontmatter is never included. This is fixed behavior with no config key. Keeping the body in the message is what lets \`git blame\` reach the reasoning without opening \`tickets/done/\`.
   - With \`require_checklist: true\` in config, close refuses while the ticket body or the note has unchecked items, and lists them per file. Off by default. \`--force\` does not bypass it: the way out is \`- [-] ... - skip: <reason>\`, which leaves the reason in the file. \`--dry-run\` surfaces it too.
   - \`require_checklist_groups\` (a list of heading names) makes close refuse when a named group is in **neither** file - or is there with no checkboxes under it - as well as when anything under it is unchecked. \`require_checklist\` alone cannot catch this: it counts unchecked boxes, so a section that is not in the file at all counts zero and reads exactly like one where everything got done. Empty by default, independent of \`require_checklist\`, and not bypassed by \`--force\`.
+  - \`append_only_files\` (a list of paths relative to the ticket directory) makes close refuse while a line one of those files used to hold is missing from it, naming the file, the commit that removed it and the count. What is judged is whether the line is in the file now, not whether some commit once took it out - so the repair is to append it again in a new commit, with no history rewriting. A line that was *edited* counts as removed: its old text is gone. Empty by default, not bypassed by \`--force\`, visible under \`--dry-run\`, and skipped for a ticket that does not have the file. Applied to \`--no-merge\` too, but only when it runs off the ticket's base branch (see below).
+  - \`pre_close_command\` (one shell line) is the project's own check, run after those gates and before anything is committed. A non-zero exit stops the close and the command's own output is what you see. Use it for what \`$SCRIPT_COMMAND\` has no notion of - a script that reads the ticket directory, verifies a lock file, insists on a review. A Git hook cannot stand in for it: hooks are not in the repo, cannot tell the close commit from any other, and never run under \`--dry-run\`. Empty by default, run under \`--dry-run\`, not bypassed by \`--force\`, never run by \`cancel\`. \`TICKET_NAME\`, \`TICKET_DIR\`, \`TICKET_FILE\`, \`TICKET_BRANCH\` and \`TICKET_BASE_BRANCH\` are exported for it.
   - From a worktree, close refuses to merge if the main repo is on a non-default branch or has uncommitted changes (protects parallel workers).
-  - **Coding agents (Claude Code / Codex / etc.) must pass \`--keep-worktree\`**: without it, the worker's worktree is deleted and the agent's shell cwd points to a removed directory → every subsequent Bash tool call fails.
-  - \`--no-merge [--closed-at <ISO8601-UTC>] <ticket-name>\` - Skip the squash-merge (assume the ticket's changes are already on the base branch, e.g. after a GitHub PR merge). Only set closed_at, move the ticket/note to done/, commit and push. Requires \`<ticket-name>\`. \`--closed-at\` overrides closed_at with a full ISO8601 UTC value (default: now).
-- \`$SCRIPT_COMMAND cancel [--force|-f] [--keep-worktree]\` - Cancel current ticket (no merge, moves to done/ with CANCELED marker)
-  - Same rule as close: coding agents should pass \`--keep-worktree\` to avoid dangling cwd.
+  - A worktree is **kept** by default. \`--delete-worktree\` removes it. It used to be the other way round, with the help telling coding agents they *must* pass \`--keep-worktree\`: forgetting deleted the directory their shell was in, and every command afterwards failed with an error that pointed nowhere near the flag. \`--keep-worktree\` is still accepted and does nothing, so existing invocations keep working.
+  - \`--no-merge [--closed-at <ISO8601-UTC>] [--dry-run|-n] <ticket-name>\` - Skip the squash-merge. Only set closed_at, move the ticket/note to done/, commit and push. Requires \`<ticket-name>\`. \`--closed-at\` overrides closed_at with a full ISO8601 UTC value (default: now).
+    - The checklist, append-only and \`pre_close_command\` gates apply whenever this runs on a branch other than the ticket's base branch - which is where it runs when the move into done/ has to ride in on the PR rather than follow it (a workflow token cannot push to a protected default branch). On the base branch they are still skipped: the merge has already happened by then, and refusing would strand the ticket outside \`done/\` without giving anyone a useful action.
+    - \`--dry-run\` runs the same checks and exits before anything is written. It used to be accepted here and silently ignored.
+    - A ticket that is **already in done/** returns 0 and does nothing, as before - but only while the branch has not moved since. Off the base branch, if commits were added after the one that moved the ticket into \`done/\`, close refuses and names \`reopen\`: the gates ran against the branch as it was then, and reporting success again would let a gate that refuses \`--force\` be walked around by finalizing first and fixing after. The finalize point is the commit that **added** the \`done/\` path, not the newest commit that touched it - commits after a finalize routinely touch the ticket too, and taking the newest would make every branch with notes in it look untouched. On the base branch the plain 0 stands: the merge has already happened.
+- \`$SCRIPT_COMMAND reopen [--dry-run|-n] [--no-push] <ticket-name>\` - Bring a ticket that \`close --no-merge\` moved into \`done/\` back into the working set
+  - Moves the ticket out of \`done/\`, sets \`closed_at\` back to \`null\`, commits that as \`[reopen] <branch>\`, re-links \`current-ticket/\` and prints the \`Active ticket paths:\` block. \`started_at\` is left alone - the ticket was started, and that is still true.
+  - Runs **only on the ticket's own branch** (its \`branch:\`, else \`{branch_prefix}<name>\`), or in that branch's worktree. On the base branch it refuses: a ticket that reached its base branch is merged, and moving the file back would not bring back the work. Follow-up work is a new ticket.
+  - Neither \`pre_close_command\` nor \`post_start_command\` runs. Reopening does not claim the work is finished, and the worktree it would prepare is the one you are standing in.
+  - The commit names the ticket's paths explicitly, so edits already in the tree stay uncommitted: being asked for changes is exactly when someone has started making them.
+  - This is the way back from the case \`close --no-merge\` now refuses - see its \`already finalized\` note above.
+- \`$SCRIPT_COMMAND cancel [--force|-f] [--delete-worktree]\` - Cancel current ticket (no merge, moves to done/ with CANCELED marker)
+  - Same as close: the worktree is kept unless \`--delete-worktree\` is given, and \`--keep-worktree\` is accepted as a no-op.
 - \`$SCRIPT_COMMAND selfupdate\` - Update ticket.sh to the latest version from GitHub
 - \`$SCRIPT_COMMAND version\` - Display version information
 - \`$SCRIPT_COMMAND prompt\` - Display prompt instructions for AI coding assistants
@@ -2207,6 +2920,7 @@ be recognized by every command; they are never auto-migrated.
 ## YAML Frontmatter Fields
 
 - \`base_branch\`: Override base branch for start/close per ticket (default: use default_branch from config)
+- \`branch\`: Override the feature branch name for this ticket (default: \`{branch_prefix}<ticket-name>\`). \`start\` checks the branch out when it already exists and creates it otherwise; \`check\`, \`restore\`, \`list\`, \`close\` and \`cancel\` all pair the ticket with it. Set it with \`new --branch <name>\`, or by hand. \`branch_prefix\` keeps its meaning as the default for tickets without this field.
 
 ## Configuration
 
@@ -2215,6 +2929,31 @@ be recognized by every command; they are never auto-migrated.
 - Edit to customize directories, branches, templates, and success messages
 - \`no_verify: true\` skips Git hooks on commits ticket.sh makes itself, such as
   the start-time stamp. Hooks run by default.
+
+### Extra ticket files
+
+- \`ticket_files\`: files \`new\` creates in the ticket directory beyond
+  \`note.md\`. Each entry has a \`path\` (relative to the ticket directory,
+  subdirectories allowed) and \`content\`, with the same \`\$\$TICKET_NAME\$\$\` /
+  \`\$\$NOTE_PATH\$\$\` substitution as \`note_content\`. An existing file is never
+  overwritten, an entry for \`note.md\` takes precedence over \`note_content\`, and
+  legacy flat-layout tickets get nothing (they have no directory). \`start\` and
+  \`restore\` list the files that exist under \`Active ticket paths:\`, so an agent
+  reading that block alone knows they are there.
+  Example (in \`.ticket-config.yaml\`):
+  \`\`\`
+  ticket_files:
+    - path: progress.md
+      content: |
+        # Progress: \$\$TICKET_NAME\$\$
+  \`\`\`
+- \`append_only_files\`: paths (relative to the ticket directory) that may only
+  ever grow. See \`close\` above for what is refused and how to repair it.
+  Example:
+  \`\`\`
+  append_only_files:
+    - progress.md
+  \`\`\`
 
 ### Worktree extras
 
@@ -2286,12 +3025,10 @@ support with Claude Code's \`EnterWorktree\` to keep the session cwd pinned:
 2. **Work inside the worktree** for the whole ticket. Do NOT run ticket.sh
    from the main repo — \`current-ticket/\` and \`current-ticket.md\` only
    exist in the worktree.
-3. **Always close with \`--keep-worktree\`**:
-     \`$SCRIPT_COMMAND close --keep-worktree\`
-   - Preserves the worktree so the cwd stays valid.
-   - Without it, close removes the worktree and the next Bash tool call
-     returns "Working directory no longer exists" → session hangs.
-4. **Cancel also uses \`--keep-worktree\`**: same reason.
+3. **Close normally**: \`$SCRIPT_COMMAND close\`
+   - The worktree is kept by default, so the session cwd stays valid.
+   - Only pass \`--delete-worktree\` when you are not standing in it.
+4. **Cancel behaves the same way.**
 5. **Parallel multi-worktree**: each agent runs in its own worktree. Keep
    the main repo on the default branch (don't check out other branches
    there); close refuses if main repo HEAD has drifted, to protect the
@@ -2299,7 +3036,7 @@ support with Claude Code's \`EnterWorktree\` to keep the session cwd pinned:
 6. After close, exit the worktree with \`ExitWorktree\` and pick up the
    next ticket with a fresh \`start --worktree\`.
 
-**TL;DR for agents**: \`start --worktree\` → pin cwd → \`close --keep-worktree\`.
+**TL;DR for agents**: \`start --worktree\` → pin cwd → \`close\`.
 
 ## Troubleshooting
 
@@ -2387,14 +3124,63 @@ require_checklist: $DEFAULT_REQUIRE_CHECKLIST
 # require_checklist_groups:
 #   - "Required Probes"
 
+# Files inside a ticket's directory that may only ever grow. Declared per path,
+# relative to the ticket directory. close refuses while a line one of them used
+# to hold is missing from it, naming the commit that removed it; plain 'check'
+# shows the same thing without failing, so the loss surfaces while the branch is
+# still yours to add to. Not bypassed by --force - the repair is to append the
+# lines again in a new commit, which leaves the record readable. A ticket that
+# does not have the file is not affected.
+# Empty by default. Intended for a progress log kept as a record of how the work
+# went, where the wrong turns are the part worth keeping.
+# append_only_files:
+#   - progress.md
+
+# One shell line run just before close commits anything - after the clean-check
+# and the checklist and append-only gates, before the squash-merge. A non-zero
+# exit stops the close, and the command's own output is what you are shown. This
+# is where a project puts its own idea of "this ticket is finished": a script
+# that reads the ticket directory, checks a lock file, insists on a review.
+# Empty by default, and empty means nothing is run.
+# Run by --dry-run too, so the answer arrives before the close rather than during
+# it, and not bypassed by --force - the escape hatch belongs in the check, where
+# a reader can see it. Never run by 'cancel': a cancelled ticket makes no claim
+# about being finished.
+# The command is run from the repo root (the worktree's root in worktree mode,
+# which is where the work is), with these exported for it:
+#   TICKET_NAME         the ticket name
+#   TICKET_DIR          the ticket directory (empty for a legacy flat ticket)
+#   TICKET_FILE         the ticket .md file, in either layout
+#   TICKET_BRANCH       the feature branch close is running on
+#   TICKET_BASE_BRANCH  the branch the ticket is about to be merged into
+# pre_close_command: "bash scripts/check-ticket.sh"
+
+# Extra files 'new' creates in the ticket directory, beyond note.md. Each entry
+# is a path (relative to the ticket directory) and the content to seed it with;
+# \$\$TICKET_NAME\$\$ and \$\$NOTE_PATH\$\$ are substituted as in note_content. An
+# existing file is never overwritten, and 'start'/'restore' list the ones that
+# are there under "Active ticket paths:" so an agent does not have to guess.
+# An entry for note.md takes precedence over note_content.
+# Not applied to legacy flat-layout tickets, which have no directory to put
+# them in.
+# ticket_files:
+#   - path: progress.md
+#     content: |
+#       # Progress: \$\$TICKET_NAME\$\$
+#
+#       Append-only log of how the work went. Current state lives in \$\$NOTE_PATH\$\$.
+
 # Worktree mode: create a separate git worktree for each ticket
-# When true, 'start' always creates a worktree (same as --worktree flag)
+# When true, 'start' creates a worktree even without the --worktree flag.
+# This is a default, not a rule: 'start --no-worktree' skips the worktree for
+# one call and switches branches in the current checkout instead - for a caller
+# that owns its whole checkout and works one ticket in it, such as a CI runner.
 # worktree_mode: false
 # worktree_dir: ""  # Custom worktree directory (default: ../<project>.worktrees/)
 
 # Files copied from the main repo into a freshly-created worktree.
-# Only consulted when 'start' actually creates a worktree (--worktree or
-# worktree_mode: true). Existing files in the target worktree are never
+# Only consulted when 'start' actually creates a worktree (--worktree, or
+# worktree_mode: true without --no-worktree). Existing files in the target worktree are never
 # overwritten; missing sources warn and continue. Intended for gitignored
 # helpers (e.g. .env) that a new worktree still needs.
 # Extra one-shot entries can be added at invocation via --copy-file <path>.
@@ -2403,6 +3189,21 @@ require_checklist: $DEFAULT_REQUIRE_CHECKLIST
 #     - .env
 #     - .env.local
 worktree_copy_files: []
+
+# One shell line run in a worktree 'start' has just created, after
+# worktree_copy_files has been copied in. For what a copy cannot produce: the
+# directories a package manager builds ('npm ci', 'uv sync', 'bundle install').
+# Only on the run that creates the worktree - resuming a ticket whose worktree
+# is already there does not install anything again - and never when 'start' does
+# not make a worktree. 'start --no-post-start' skips it for one call.
+# A failure does NOT stop start. The worktree is already built by the time this
+# runs, so a registry hiccup would otherwise leave a ticket that cannot be opened
+# at all; instead you get a warning, the command's output, and the line to re-run.
+# (pre_close_command is the opposite: a check whose job is to refuse.)
+# The command runs at the new worktree's root with TICKET_NAME, TICKET_DIR,
+# TICKET_FILE, TICKET_BRANCH and TICKET_BASE_BRANCH exported.
+# Empty by default, and empty runs nothing.
+# post_start_command: "npm ci"
 
 # Success messages (leave empty to disable)
 # Message displayed after creating a new ticket
@@ -2703,11 +3504,20 @@ cmd_new() {
     local slug=""
     local epic_slug=""
     local created_at_override=""
+    local branch_override=""
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --epic)
                 epic_slug="$2"; shift 2 ;;
+            --branch)
+                if [[ -z "${2:-}" ]]; then
+                    echo "Error: --branch requires a branch name" >&2
+                    return 1
+                fi
+                branch_override="$2"; shift 2 ;;
+            --branch=*)
+                branch_override="${1#--branch=}"; shift ;;
             --created-at)
                 if [[ -z "${2:-}" ]]; then
                     echo "Error: --created-at requires an argument (YYMMDD-hhmmss)" >&2
@@ -2725,8 +3535,26 @@ cmd_new() {
 
     if [[ -z "$slug" ]]; then
         echo "Error: slug required" >&2
-        echo "Usage: $SCRIPT_COMMAND new <slug> [--epic <epic-slug>] [--created-at <YYMMDD-hhmmss>]" >&2
+        echo "Usage: $SCRIPT_COMMAND new <slug> [--epic <epic-slug>] [--branch <name>] [--created-at <YYMMDD-hhmmss>]" >&2
         return 1
+    fi
+
+    # Validate --branch before anything is created. git check-ref-format is the
+    # authority on what a branch may be called; the two extra tests in front of
+    # it cover what it deliberately does not - a name that would be read as an
+    # option, and the @{...} revision syntax it resolves rather than rejects.
+    if [[ -n "$branch_override" ]]; then
+        if [[ "$branch_override" == -* ]] || [[ "$branch_override" == *"@{"* ]] || \
+           ! git check-ref-format --branch "$branch_override" >/dev/null 2>&1; then
+            cat >&2 << EOF
+Error: Invalid branch name
+'$branch_override' is not a usable Git branch name. Please:
+1. Avoid spaces, '~', '^', ':', '?', '*', '[', '\\', '..' and '@{'
+2. Do not begin or end a path component with '/', '.' or end with '.lock'
+3. Check it yourself with: git check-ref-format --branch '<name>'
+EOF
+            return 1
+        fi
     fi
 
     # Validate --created-at format if provided (interpreted as UTC, like auto-generated timestamps)
@@ -2736,6 +3564,11 @@ cmd_new() {
         return 1
     fi
 
+    local pdh_workflow_line=$'pdh_workflow: shared\n'
+    if pdh_allow_legacy_bot_new "$slug" "$branch_override"; then
+        pdh_legacy_config=.pdh-legacy/ticket-config.yaml
+        pdh_workflow_line=$'pdh_workflow: legacy-bot\n'
+    fi
     # Check prerequisites
     check_git_repo || return 1
     check_config || return 1
@@ -2775,6 +3608,22 @@ cmd_new() {
     local default_content=$(yaml_get "default_content" || echo "$DEFAULT_CONTENT")
     local note_content=$(yaml_get "note_content" || echo "")
     local new_success_message=$(yaml_get "new_success_message" || echo "$DEFAULT_NEW_SUCCESS_MESSAGE")
+
+    # Extra per-ticket files the config asks for. A ticket_files entry for
+    # note.md takes over note_content and is then handled by the note code
+    # below rather than a second time in the loop: one file, one code path, so
+    # the $$NOTE_PATH$$ substitution and the "Created note file:" line do not
+    # have to be kept in step in two places.
+    config_read_ticket_files
+    local _tf_note_index=-1
+    local _tf_i=0
+    while (( _tf_i < ${#TICKET_FILE_PATHS[@]} )); do
+        if [[ "${TICKET_FILE_PATHS[$_tf_i]}" == "note.md" ]]; then
+            note_content="${TICKET_FILE_CONTENTS[$_tf_i]}"
+            _tf_note_index=$_tf_i
+        fi
+        _tf_i=$((_tf_i + 1))
+    done
     
     # Generate filename
     local ticket_name
@@ -2853,11 +3702,18 @@ EOF
         _base_line="base_branch: ${epic_base_branch}"
         _epic_line=$'\n'"epic_id: ${epic_id_value}"
     fi
+    # Only written when asked for. A ticket without the line behaves exactly as
+    # it always has, and an always-present `branch: default`-style placeholder
+    # would be one more field for a hand-edit to get subtly wrong.
+    local _branch_line=""
+    if [[ -n "$branch_override" ]]; then
+        _branch_line="branch: ${branch_override}"$'\n'
+    fi
     if ! cat > "$ticket_file" << EOF
 ---
 priority: 2
 ${_base_line}${_epic_line}
-description: ""
+${_branch_line}${pdh_workflow_line}description: ""
 created_at: "$timestamp"
 started_at: null  # Do not modify manually
 closed_at: null   # Do not modify manually
@@ -2883,6 +3739,9 @@ EOF
     if [[ -n "$epic_id_value" ]]; then
         echo "epic_id: $epic_id_value"
     fi
+    if [[ -n "$branch_override" ]]; then
+        echo "branch: $branch_override   (start/check/close will use this branch)"
+    fi
 
     # Create note file if note_content is defined
     if [[ -n "$note_content" ]]; then
@@ -2901,7 +3760,52 @@ EOF
         fi
         echo "Created note file: $note_file"
     fi
-    
+
+    # Extra files from config's ticket_files. Same placeholders as the note.
+    # An existing file is left alone rather than replaced - `new` refuses
+    # outright when the ticket directory is already there, so anything standing
+    # here was either put here on purpose or written by an earlier entry with
+    # the same path, and neither is worth losing to a later one.
+    _tf_i=0
+    while (( _tf_i < ${#TICKET_FILE_PATHS[@]} )); do
+        local _tf_path="${TICKET_FILE_PATHS[$_tf_i]}"
+        local _tf_content="${TICKET_FILE_CONTENTS[$_tf_i]}"
+        local _tf_index=$_tf_i
+        _tf_i=$((_tf_i + 1))
+
+        # note.md was handled above, through note_content.
+        [[ "$_tf_index" -eq "$_tf_note_index" ]] && continue
+
+        if ! ticket_file_path_ok "$_tf_path"; then
+            echo "Warning: ticket_files entry '$_tf_path' is not inside the ticket directory; skipping." >&2
+            continue
+        fi
+
+        local _tf_target="${ticket_dir}/${_tf_path}"
+        if [[ -e "$_tf_target" ]]; then
+            echo "Note: ticket_files entry already exists, left as is: $_tf_target"
+            continue
+        fi
+
+        if [[ "$_tf_path" == */* ]] && ! mkdir -p "${_tf_target%/*}"; then
+            echo "Warning: Cannot create directory for ticket_files entry '$_tf_path'; skipping." >&2
+            continue
+        fi
+
+        _tf_content="${_tf_content//\$\$TICKET_NAME\$\$/$ticket_name}"
+        if [[ -n "$note_content" ]]; then
+            _tf_content="${_tf_content//\$\$NOTE_PATH\$\$/note.md}"
+        else
+            _tf_content="${_tf_content//\$\$NOTE_PATH\$\$/}"
+        fi
+
+        if ! printf '%s\n' "$_tf_content" > "$_tf_target"; then
+            echo "Warning: Cannot create ticket_files entry '$_tf_target'; skipping." >&2
+            continue
+        fi
+        echo "Created ticket file: $_tf_target"
+    done
+
     echo "Please edit $ticket_file to add title, description and details."
     echo "To start working on this ticket, you **must** run: $SCRIPT_COMMAND start $ticket_name"
     
@@ -3111,8 +4015,18 @@ emit_active_ticket_paths() {
     local tickets_dir="$2"
     local ticket_name="$3"
 
+    # Every existence test below asks about the tree the links were made in,
+    # which is not the cwd in worktree mode: `start` emits this block for the
+    # worktree it just created while standing in the main repo - or in another
+    # ticket's worktree, which carries neither this ticket nor its directory,
+    # and probing from there reported the layout as unknown and the paths as
+    # some non-existent legacy file. The printed paths stay repo-relative, as
+    # they are read from inside that tree.
+    local probe_root="."
+    [[ "$link_dir" == /* ]] && probe_root="$link_dir"
+
     local layout
-    layout=$(ticket_layout "$ticket_name" "$tickets_dir")
+    layout=$(cd "$probe_root" && ticket_layout "$ticket_name" "$tickets_dir")
 
     echo ""
     echo "Active ticket paths:"
@@ -3120,9 +4034,22 @@ emit_active_ticket_paths() {
 
     if [[ "$layout" == "new" ]]; then
         local ticket_dir="${tickets_dir}/${ticket_name}"
-        [[ ! -d "$ticket_dir" ]] && ticket_dir="${tickets_dir}/done/${ticket_name}"
+        [[ ! -d "${probe_root}/${ticket_dir}" ]] && ticket_dir="${tickets_dir}/done/${ticket_name}"
         echo "  ticket:       ${ticket_dir}/ticket.md"
         echo "  note:         ${ticket_dir}/note.md"
+        # Extra files from config's ticket_files, so an agent reading only this
+        # block knows that progress.md - or whatever this project calls it - is
+        # there and where. Only files that actually exist are listed: a ticket
+        # created before the config gained the entry has no such file, and
+        # naming a path that is not there would send someone to read nothing.
+        local _ef_probe="${probe_root}/${ticket_dir}"
+        local _ef_i=0
+        while (( _ef_i < ${#TICKET_FILE_PATHS[@]} )); do
+            local _ef="${TICKET_FILE_PATHS[$_ef_i]}"
+            _ef_i=$((_ef_i + 1))
+            [[ "$_ef" == "note.md" ]] && continue
+            [[ -f "${_ef_probe}/${_ef}" ]] && echo "  file:         ${ticket_dir}/${_ef}"
+        done
         echo "  ticket_dir:   ${ticket_dir}/   (per-ticket root: ticket.md + note.md + tmp/)"
         echo "  tmp_dir:      ${ticket_dir}/tmp/   (ticket-local temp helpers, auto-created; ignored via ${tickets_dir}/.gitignore)"
         echo "  symlink_dir:  ${link_dir}/${CURRENT_TICKET_DIR_LINK} -> ${ticket_dir}"
@@ -3132,13 +4059,13 @@ emit_active_ticket_paths() {
         # Legacy flat layout: one ticket .md and a sibling <name>-note.md file.
         # Resolve to whichever exists (open first, then done/).
         local ticket_path="${tickets_dir}/${ticket_name}.md"
-        [[ ! -f "$ticket_path" ]] && ticket_path="${tickets_dir}/done/${ticket_name}.md"
+        [[ ! -f "${probe_root}/${ticket_path}" ]] && ticket_path="${tickets_dir}/done/${ticket_name}.md"
         local note_path="${tickets_dir}/${ticket_name}-note.md"
-        [[ ! -f "$note_path" ]] && note_path="${tickets_dir}/done/${ticket_name}-note.md"
+        [[ ! -f "${probe_root}/${note_path}" ]] && note_path="${tickets_dir}/done/${ticket_name}-note.md"
         echo "  ticket:       ${ticket_path}"
         echo "  note:         ${note_path}"
         echo "  symlink_file: ${link_dir}/${CURRENT_TICKET_LINK} -> ${ticket_path}"
-        if [[ -L "${link_dir}/${CURRENT_NOTE_LINK}" ]]; then
+        if [[ -L "${probe_root}/${CURRENT_NOTE_LINK}" ]]; then
             echo "  symlink_note: ${link_dir}/${CURRENT_NOTE_LINK} -> ${note_path}"
         else
             echo "  symlink_note: (not created; legacy tickets don't get a note symlink unless the note file exists)"
@@ -3201,6 +4128,134 @@ config_read_list() {
 
     item=$(_config_unquote "$(yaml_get "$key" 2>/dev/null || echo "")")
     [[ -n "$item" ]] && CONFIG_LIST[0]="$item"
+    return 0
+}
+
+# Read the ticket_files list out of the already-parsed config into two parallel
+# arrays.
+#
+# Sets: TICKET_FILE_PATHS[] and TICKET_FILE_CONTENTS[], index for index.
+# Bash 3.2 has no associative arrays, and the two are always walked together
+# anyway. Callers must guard expansion with ${ARR[@]+"${ARR[@]}"} - expanding an
+# empty array under `set -u` is an error there.
+#
+# An entry with no `path` is dropped rather than guessed at: the path is the
+# whole of what the entry says to do.
+config_read_ticket_files() {
+    TICKET_FILE_PATHS=()
+    TICKET_FILE_CONTENTS=()
+
+    local size i=0 path content
+    size=$(yaml_list_size "ticket_files" 2>/dev/null || echo 0)
+    [[ -z "$size" ]] && size=0
+
+    while (( i < size )); do
+        path=$(_config_unquote "$(yaml_get "ticket_files.${i}.path" 2>/dev/null || echo "")")
+        content=$(yaml_get "ticket_files.${i}.content" 2>/dev/null || echo "")
+        i=$((i + 1))
+        [[ -z "$path" ]] && continue
+        TICKET_FILE_PATHS[${#TICKET_FILE_PATHS[@]}]="$path"
+        TICKET_FILE_CONTENTS[${#TICKET_FILE_CONTENTS[@]}]="$content"
+    done
+    return 0
+}
+
+# The ticket's companion files from config's ticket_files, as repo-relative
+# paths, one per line.
+#
+# Everything that moves a ticket between trees has to move these with it, and
+# before this existed each place named ticket.md and note.md and stopped there -
+# so a ticket_files entry was created by `new` and then left behind by `start`.
+#
+# note.md is left out: it is carried by its own name everywhere already, and a
+# second mention would only stage it twice. A legacy flat ticket gets an empty
+# list, which is the right answer - `new` writes ticket_files only inside a
+# per-ticket directory, so there are none to carry.
+#
+# Requires config_read_ticket_files to have run.
+#
+# Usage: ticket_extra_file_rels <tickets_dir> <ticket_name> <ticket_file>
+ticket_extra_file_rels() {
+    local tickets_dir="$1"
+    local ticket_name="$2"
+    local ticket_file="$3"
+
+    [[ "$ticket_file" == "${tickets_dir}/${ticket_name}/ticket.md" ]] || return 0
+
+    local i=0 rel
+    while (( i < ${#TICKET_FILE_PATHS[@]} )); do
+        rel="${TICKET_FILE_PATHS[$i]}"
+        i=$((i + 1))
+        [[ "$rel" == "note.md" ]] && continue
+        ticket_file_path_ok "$rel" || continue
+        echo "${tickets_dir}/${ticket_name}/${rel}"
+    done
+    return 0
+}
+
+# Read a ticket's YAML frontmatter from wherever this tree can see it.
+#
+# The working tree is preferred, but in worktree mode it need not hold the
+# ticket at all: `start` never checks the ticket out into the cwd, and the cwd
+# can be another ticket's worktree, whose branch was cut before this ticket
+# existed. So fall back to the first given ref that carries the path. Echoes
+# nothing - and still returns 0 - when no source has it, leaving the decision
+# to the caller rather than ending the run on a lookup.
+#
+# Usage: ticket_not_found_error <ticket_file>
+# The wording is in one place because `start` reaches it from two directions now:
+# before the branch switch, where "it is not anywhere" is the honest answer, and
+# after it, for the paths that never switch.
+ticket_not_found_error() {
+    cat << EOF
+Error: Ticket not found
+Ticket '$1' does not exist. Please:
+1. Check the ticket name spelling
+2. Run '$SCRIPT_COMMAND list' to see available tickets
+3. Use '$SCRIPT_COMMAND new <slug>' to create a new ticket
+EOF
+}
+
+# Usage: ticket_frontmatter_text <main_repo> <ticket_file> [<ref>...]
+ticket_frontmatter_text() {
+    local main_repo="$1"
+    local ticket_file="$2"
+    shift 2
+
+    if [[ -f "$ticket_file" ]]; then
+        extract_yaml_frontmatter "$ticket_file" || true
+        return 0
+    fi
+
+    local ref tmp
+    for ref in "$@"; do
+        [[ -z "$ref" ]] && continue
+        git -C "$main_repo" cat-file -e "${ref}:${ticket_file}" 2>/dev/null || continue
+        tmp=$(mktemp)
+        if git -C "$main_repo" show "${ref}:${ticket_file}" > "$tmp" 2>/dev/null; then
+            extract_yaml_frontmatter "$tmp" || true
+        fi
+        rm -f "$tmp"
+        return 0
+    done
+    return 0
+}
+
+# Reject a ticket_files path that would write outside the ticket's directory.
+#
+# The config is the project's own file, so this is not a security boundary; it
+# is there so a typo ('/progress.md', '../progress.md') fails where it can be
+# read as a typo, rather than dropping a file at the repo root that nobody
+# connects to the ticket that made it.
+#
+# Usage: ticket_file_path_ok <path>
+ticket_file_path_ok() {
+    local p="$1"
+    [[ -n "$p" ]] || return 1
+    case "$p" in
+        /*|~*)            return 1 ;;
+        ..|../*|*/../*|*/..) return 1 ;;
+    esac
     return 0
 }
 
@@ -3324,9 +4379,11 @@ EOF
     local displayed=0
     local temp_file=$(mktemp)
 
-    # List the feature branches once. The todo fallback below needs to know
-    # which ones exist, and asking git per ticket would mean a process apiece.
-    local feature_branches=$(git for-each-ref --format='%(refname:short)' "refs/heads/${branch_prefix}*" 2>/dev/null)
+    # List the local branches once. The todo fallback below needs to know which
+    # ones exist, and asking git per ticket would mean a process apiece. Not
+    # filtered by branch_prefix any more: a ticket may name its own branch, and
+    # a prefix-filtered list would leave exactly those tickets looking untouched.
+    local feature_branches=$(git for-each-ref --format='%(refname:short)' "refs/heads/" 2>/dev/null)
 
     # Collect all tickets with their metadata.
     # Enumerate both layouts:
@@ -3356,6 +4413,14 @@ EOF
         local started_at=$(yaml_get "started_at" 2>/dev/null || echo "null")
         local closed_at=$(yaml_get "closed_at" 2>/dev/null || echo "null")
         local canceled_at=$(yaml_get "canceled_at" 2>/dev/null || echo "null")
+        # The ticket's branch, resolved from the frontmatter that is already
+        # parsed here. Reading the file again per ticket - which is what calling
+        # ticket_branch_name would do - is a process apiece, and this loop is
+        # where `list` spends its time.
+        local ticket_branch=$(yaml_get "branch" 2>/dev/null || echo "")
+        if is_null_or_empty "$ticket_branch"; then
+            ticket_branch="${branch_prefix}$(ticket_name_from_path "$ticket_file")"
+        fi
 
         # Determine status
         local status=$(get_ticket_status "$started_at" "$closed_at" "$canceled_at")
@@ -3366,13 +4431,12 @@ EOF
         # to fix. Check the branch before believing it.
         local started_on_branch=""
         if [[ "$status" == "todo" ]]; then
-            local _branch="${branch_prefix}$(ticket_name_from_path "$ticket_file")"
-            if [[ $'\n'"${feature_branches}"$'\n' == *$'\n'"${_branch}"$'\n'* ]]; then
-                local _branch_started=$(started_at_on_branch "$_branch" "${ticket_file#./}")
+            if [[ $'\n'"${feature_branches}"$'\n' == *$'\n'"${ticket_branch}"$'\n'* ]]; then
+                local _branch_started=$(started_at_on_branch "$ticket_branch" "${ticket_file#./}")
                 if ! is_null_or_empty "$_branch_started"; then
                     started_at="$_branch_started"
                     status="doing"
-                    started_on_branch="$_branch"
+                    started_on_branch="$ticket_branch"
                 fi
             fi
         fi
@@ -3391,8 +4455,8 @@ EOF
         local ticket_path="${ticket_file#./}"
         
         # Store in temp file for sorting
-        # Format: status|priority|ticket_path|description|created_at|started_at|closed_at|canceled_at|started_on_branch
-        echo "${status}|${priority}|${ticket_path}|${description}|${created_at}|${started_at}|${closed_at}|${canceled_at}|${started_on_branch}" >> "$temp_file"
+        # Format: status|priority|ticket_path|description|created_at|started_at|closed_at|canceled_at|started_on_branch|ticket_branch
+        echo "${status}|${priority}|${ticket_path}|${description}|${created_at}|${started_at}|${closed_at}|${canceled_at}|${started_on_branch}|${ticket_branch}" >> "$temp_file"
     done
     
     # Sort and display
@@ -3410,7 +4474,7 @@ EOF
         sort -t'|' -k1,1 -k2,2n "$temp_file" | sed 's/^doing|/0|/; s/^todo|/1|/; s/^done|/2|/; s/^canceled|/3|/' | sort -t'|' -k1,1n -k2,2n | sed 's/^0|/doing|/; s/^1|/todo|/; s/^2|/done|/; s/^3|/canceled|/' > "$sorted_file"
     fi
 
-    while IFS='|' read -r status priority ticket_path description created_at started_at closed_at canceled_at started_on_branch; do
+    while IFS='|' read -r status priority ticket_path description created_at started_at closed_at canceled_at started_on_branch ticket_branch; do
         [[ $displayed -ge $count ]] && break
 
         # Convert timestamps to local timezone
@@ -3434,8 +4498,7 @@ EOF
 
         # Show worktree info for doing tickets
         if [[ "$status" == "doing" ]]; then
-            local _branch="${branch_prefix}$(ticket_name_from_path "$ticket_path")"
-            local _wt_path=$(worktree_holding_branch "." "$_branch")
+            local _wt_path=$(worktree_holding_branch "." "$ticket_branch")
             if [[ -n "$_wt_path" ]]; then
                 echo "  worktree: $_wt_path"
             fi
@@ -3483,7 +4546,8 @@ EOF
 #
 # Usage: record_start_on_base <work_tree> <repo> <base_branch> <feature_branch>
 #                             <ticket_rel> <note_rel> <ticket_hash> <note_hash>
-#                             <no_verify>
+#                             <no_verify> <skip_base_ff>
+#                             [<extra_rel> <extra_hash>]...
 record_start_on_base() {
     local work_tree="$1"
     local repo="$2"
@@ -3494,12 +4558,35 @@ record_start_on_base() {
     local ticket_hash="$7"
     local note_hash="$8"
     local no_verify="$9"
+    # Optional 10th: "true" to leave the base branch alone, committing the stamp
+    # on the feature branch and stopping there. Either there is no copy of the
+    # ticket on the base branch to advance onto (cmd_start's own-branch path) or
+    # the caller does not want the branch's own commits carried along with the
+    # stamp (its resume path). The caller says which; see the note below.
+    local skip_base_ff="${10:-false}"
+    # Trailing <rel> <hash> pairs: the ticket's companion files from config's
+    # ticket_files. They are the ticket's, so they belong in the same commit and
+    # in the same untracked-file clearing as ticket.md - naming only ticket.md
+    # and note.md here is what left a ticket_files entry sitting untracked in
+    # the base branch's working tree after a worktree start, where it blocked
+    # every later close with "Main repo has uncommitted changes".
+    local extra_pairs=()
+    if [[ $# -gt 10 ]]; then
+        shift 10
+        extra_pairs=("$@")
+    fi
 
     # Stage by path. The tree also holds the current-* symlinks, the ticket's
     # tmp/, and anything worktree_copy_files brought in; those are meant to be
     # gitignored, but an older .gitignore would let 'add -A' swallow them.
     local commit_paths=("$ticket_rel")
     [[ -f "${work_tree}/${note_rel}" ]] && commit_paths+=("$note_rel")
+    local _ep_i=0
+    while (( _ep_i < ${#extra_pairs[@]} )); do
+        local _ep_rel="${extra_pairs[$_ep_i]}"
+        _ep_i=$((_ep_i + 2))
+        [[ -f "${work_tree}/${_ep_rel}" ]] && commit_paths+=("$_ep_rel")
+    done
 
     if ! git -C "$work_tree" add -- "${commit_paths[@]}" 2>/dev/null; then
         echo "Warning: Could not stage ticket files to record the start time" >&2
@@ -3527,8 +4614,23 @@ record_start_on_base() {
         return 0
     fi
 
+    if [[ "$skip_base_ff" == "true" ]]; then
+        # Say this only where it is true. The caller has its own reasons for
+        # holding the base branch back - a branch that is ahead with work of its
+        # own, say - and says so itself; the one reason visible from here is
+        # that the base branch has no copy of the ticket to advance onto. Stated
+        # unconditionally it contradicted the caller's note in the same breath.
+        if ! git -C "$repo" cat-file -e "${base_branch}:${ticket_rel}" 2>/dev/null; then
+            echo "Note: '$base_branch' has no copy of this ticket, so there is nothing to"
+            echo "  fast-forward onto. The start time is committed on '$feature_branch',"
+            echo "  and 'list' reads it from there, so the ticket still shows as doing."
+        fi
+        return 0
+    fi
+
     if ! advance_branch_ff "$repo" "$base_branch" "$feature_branch" \
-            "$ticket_rel" "$ticket_hash" "$note_rel" "$note_hash"; then
+            "$ticket_rel" "$ticket_hash" "$note_rel" "$note_hash" \
+            ${extra_pairs[@]+"${extra_pairs[@]}"}; then
         echo "Note: Could not fast-forward '$base_branch' to record the start time." >&2
         echo "  '$base_branch' has moved on, or its working tree holds conflicting changes." >&2
         echo "  The start time is committed on '$feature_branch', and 'list' reads it from" >&2
@@ -3545,17 +4647,41 @@ record_start_on_base() {
 cmd_start() {
     local use_worktree=false
     local ticket_input=""
+    # Which way the command line asked, if it asked at all. `worktree_mode` in
+    # the config is a default, not an override, so it may only speak when
+    # neither flag did - see where it is read below.
+    local worktree_flag_set=false
+    local no_worktree_flag_set=false
     # Extra paths appended to config's worktree_copy_files via --copy-file.
     # Repeatable; ignored entirely unless use_worktree is true.
     local cli_copy_files=()
+    # Skip the project's post_start_command for this one call. Preparation can be
+    # the slowest part of start (a full `npm ci`), and someone who only wants to
+    # read the ticket should not have to wait for it or edit the config to avoid
+    # it.
+    local no_post_start=false
 
-    # Parse arguments. Note there is no --no-push: start never pushes, so a
-    # leftover --no-push from older invocations falls through to the
-    # ignore-unknown-flags case below and harmlessly does nothing.
+    # Parse arguments.
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --worktree)
                 use_worktree=true
+                worktree_flag_set=true
+                shift
+                ;;
+            --no-worktree)
+                # Turns `worktree_mode: true` off for this one invocation.
+                # The shape it serves: a CI runner's checkout, where one run
+                # works one ticket and no other session shares the tree, so a
+                # worktree protects nobody. There, `start` quietly created one
+                # under ../<project>.worktrees/ while the bot carried on
+                # committing in the original checkout - onto whatever branch
+                # that held - and the ticket's branch was somewhere else
+                # entirely. A repo could not have both "worktrees by default on
+                # people's machines" and "no worktree for the bot" from one
+                # config, because there was no way to opt out per call.
+                use_worktree=false
+                no_worktree_flag_set=true
                 shift
                 ;;
             --copy-file)
@@ -3570,9 +4696,24 @@ cmd_start() {
                 cli_copy_files+=("${1#--copy-file=}")
                 shift
                 ;;
-            -*)
-                # Ignore unknown flags for backward compatibility
+            --no-post-start)
+                no_post_start=true
                 shift
+                ;;
+            --no-push)
+                # Deprecated and inert: start stopped pushing anything, so there
+                # is nothing for this to turn off. Named explicitly rather than
+                # swallowed by a catch-all - this used to be an
+                # ignore-every-unknown-flag case, which kept old invocations
+                # working by also letting `--worktre` through as a silent no-op.
+                # A typo that produces different behaviour instead of an error is
+                # found much later, if at all.
+                shift
+                ;;
+            -*)
+                echo "Error: Unknown option: $1" >&2
+                echo "Usage: $SCRIPT_COMMAND start [--worktree|--no-worktree] [--no-post-start] [--copy-file <path>]... <ticket-name>" >&2
+                return 1
                 ;;
             *)
                 if [[ -z "$ticket_input" ]]; then
@@ -3583,12 +4724,23 @@ cmd_start() {
         esac
     done
 
-    if [[ -z "$ticket_input" ]]; then
-        echo "Error: ticket name required" >&2
-        echo "Usage: $SCRIPT_COMMAND start [--worktree] [--no-push] [--copy-file <path>]... <ticket-name>" >&2
+    # Both flags at once is a contradiction, not a preference. Letting the last
+    # one win would make the behaviour depend on argument order, which is
+    # exactly what a caller assembling the command line from several places
+    # cannot see.
+    if [[ "$worktree_flag_set" == "true" ]] && [[ "$no_worktree_flag_set" == "true" ]]; then
+        echo "Error: --worktree and --no-worktree cannot be used together" >&2
+        echo "Pass one or the other. Passing neither follows 'worktree_mode' in the config." >&2
         return 1
     fi
 
+    if [[ -z "$ticket_input" ]]; then
+        echo "Error: ticket name required" >&2
+        echo "Usage: $SCRIPT_COMMAND start [--worktree|--no-worktree] [--no-post-start] [--copy-file <path>]... <ticket-name>" >&2
+        return 1
+    fi
+
+    pdh_select_bot_config "$ticket_input" start
     # Check prerequisites
     check_git_repo || return 1
     check_config || return 1
@@ -3605,13 +4757,31 @@ cmd_start() {
     local repository=$(yaml_get "repository" || echo "$DEFAULT_REPOSITORY")
     local no_verify=$(yaml_get "no_verify" || echo "$DEFAULT_NO_VERIFY")
     local start_success_message=$(yaml_get "start_success_message" || echo "$DEFAULT_START_SUCCESS_MESSAGE")
+    local post_start_command=$(yaml_get "post_start_command" || echo "$DEFAULT_POST_START_COMMAND")
+    # Read while yaml_get still holds the config: the ticket's own frontmatter
+    # is parsed into the same globals further down, and emit_active_ticket_paths
+    # runs after that.
+    config_read_ticket_files
 
-    # Check if worktree mode is enabled by config
+    # Worktree mode from the config is the default, so it only speaks when the
+    # command line did not. This read used to be unconditional, which put it a
+    # few lines after the parser had honoured --no-worktree and quietly undid
+    # it: `worktree_mode: true` set use_worktree back to true, and the flag
+    # could never have worked.
     local worktree_mode=$(yaml_get "worktree_mode" || echo "$DEFAULT_WORKTREE_MODE")
-    if [[ "$worktree_mode" == "true" ]]; then
+    if [[ "$no_worktree_flag_set" != "true" ]] && [[ "$worktree_mode" == "true" ]]; then
         use_worktree=true
     fi
     local worktree_dir=$(yaml_get "worktree_dir" || echo "$DEFAULT_WORKTREE_DIR")
+
+    # --copy-file names files to bring into a worktree, so with --no-worktree it
+    # can never apply. Ignoring it is already its contract ("only applied when a
+    # worktree is created"), which is why this warns rather than refuses - a
+    # wrapper that always passes --copy-file keeps working - but it says so,
+    # because here the file will certainly not be copied.
+    if [[ "$no_worktree_flag_set" == "true" ]] && [[ ${#cli_copy_files[@]} -gt 0 ]]; then
+        echo "Warning: --copy-file is ignored with --no-worktree (no worktree is created to copy into)." >&2
+    fi
 
     # Resolve worktree_copy_files list (config entries + --copy-file CLI extras).
     # Read into a bash array via a loop (mapfile isn't available on macOS bash 3.2).
@@ -3666,14 +4836,12 @@ cmd_start() {
     local effective_base="$default_branch"
     if [[ -f "$ticket_file" ]]; then
         local _yaml_content=$(extract_yaml_frontmatter "$ticket_file")
-        echo "$_yaml_content" >| /tmp/ticket_yaml_early.yml
-        yaml_parse /tmp/ticket_yaml_early.yml
+        yaml_parse_text "$_yaml_content"
         local _base_branch=$(yaml_get "base_branch" || echo "")
         # Backward compatibility: fall back to merge_to if base_branch is not set
         if is_null_or_empty "$_base_branch" || [[ "$(echo "$_base_branch" | tr '[:upper:]' '[:lower:]')" == "default" ]]; then
             _base_branch=$(yaml_get "merge_to" || echo "default")
         fi
-        rm -f /tmp/ticket_yaml_early.yml
 
         local _base_lower=$(echo "$_base_branch" | tr '[:upper:]' '[:lower:]')
         if ! is_null_or_empty "$_base_branch" && [[ "$_base_lower" != "default" ]]; then
@@ -3699,16 +4867,81 @@ cmd_start() {
     # which would block the fast-forward that records the start time. These
     # hashes are what lets us tell "the file we are about to commit" apart from
     # "an edit that exists only there" when clearing the way.
+    # The ticket's companion files from config's ticket_files. They travel with
+    # the ticket everywhere below, so they are resolved once, here.
+    local extra_rels=()
+    local _er_line
+    while IFS= read -r _er_line; do
+        [[ -n "$_er_line" ]] && extra_rels[${#extra_rels[@]}]="$_er_line"
+    done <<< "$(ticket_extra_file_rels "$tickets_dir" "$ticket_name" "$ticket_file")"
+
     local base_ticket_hash="" base_note_hash=""
+    # <rel> <hash> pairs for the companion files, snapshotted at the same point
+    # as the two above - before the commit is built - because that is what
+    # drop_untracked_if_unchanged compares against to decide it is safe to
+    # remove the base tree's untracked copy.
+    local extra_ff_pairs=()
     local _base_wt
     _base_wt=$(worktree_holding_branch "$main_repo" "$effective_base")
     if [[ -n "$_base_wt" ]]; then
         base_ticket_hash=$(git -C "$_base_wt" hash-object -- "${_base_wt}/${ticket_file}" 2>/dev/null || echo "")
         base_note_hash=$(git -C "$_base_wt" hash-object -- "${_base_wt}/${note_file_rel}" 2>/dev/null || echo "")
     fi
+    local _er_i=0
+    while (( _er_i < ${#extra_rels[@]} )); do
+        local _er_rel="${extra_rels[$_er_i]}"
+        _er_i=$((_er_i + 1))
+        local _er_hash=""
+        if [[ -n "$_base_wt" ]]; then
+            _er_hash=$(git -C "$_base_wt" hash-object -- "${_base_wt}/${_er_rel}" 2>/dev/null || echo "")
+        fi
+        extra_ff_pairs[${#extra_ff_pairs[@]}]="$_er_rel"
+        extra_ff_pairs[${#extra_ff_pairs[@]}]="$_er_hash"
+    done
 
     # Check current branch
     local current_branch=$(get_current_branch)
+
+    # Does the ticket live only on its own branch?
+    #
+    # A ticket that names its branch can have been created on that branch and
+    # committed there: a bot checks out agent/issue-12 from an issue number and
+    # runs `new --branch agent/issue-12` on it, so the base branch never sees the
+    # ticket. The branch switching below would then check out the base branch and
+    # walk away from the only copy of it - which is the "Ticket not found" that
+    # left `start` unusable for exactly the workflow `branch:` exists to serve.
+    #
+    # All three conditions matter. The branch has to be the one the ticket names,
+    # or any feature branch would keep `start` from returning to the base branch.
+    # The ticket has to be here, or there is nothing to protect. And the base
+    # branch has to not have it, because when both have it the ordinary path
+    # works and its fast-forward is worth keeping.
+    #
+    # Worktree mode is excluded: it never touches cwd's HEAD in the first place,
+    # so there is nothing to protect the ticket from.
+    # The branch this ticket names, read while we are still on the branch that
+    # holds the edit. The read below that settles branch_name happens after the
+    # checkout, so on a ticket the base branch also has it would see the base
+    # branch's copy - which need not carry `branch:` at all. That is the shape a
+    # bot produces when it adopts a ticket already committed to the backlog: the
+    # only place `branch:` can be written is the agent branch, so the field was
+    # discarded on every such start and the work piled up on a features/<name>
+    # branch no pull request was watching.
+    local pre_switch_branch_override=""
+    if [[ -f "$ticket_file" ]]; then
+        pre_switch_branch_override=$(ticket_branch_override "$ticket_file")
+    fi
+
+    local base_has_ticket=false
+    git cat-file -e "${effective_base}:${ticket_file}" 2>/dev/null && base_has_ticket=true
+
+    local on_own_branch=false
+    if [[ "$use_worktree" != "true" ]] && [[ -f "$ticket_file" ]] && [[ "$base_has_ticket" != "true" ]]; then
+        if [[ -n "$pre_switch_branch_override" ]] && [[ "$pre_switch_branch_override" == "$current_branch" ]]; then
+            on_own_branch=true
+        fi
+    fi
+
     if [[ "$use_worktree" == "true" ]]; then
         # Worktree mode: do NOT touch cwd HEAD. Worktree is created directly
         # from the base branch via 'git -C <main_repo> worktree add', so we
@@ -3729,10 +4962,73 @@ Please:
 EOF
             return 1
         fi
+    elif [[ "$on_own_branch" == "true" ]]; then
+        # Staying put: this branch is the only place the ticket exists.
+        check_clean_working_dir "$tickets_dir" || return 1
+    elif [[ -n "$pre_switch_branch_override" ]] && [[ "$pre_switch_branch_override" == "$current_branch" ]]; then
+        # Staying put: the ticket names this very branch, so branch_name below
+        # resolves to it and the resume path a few lines down would check it out
+        # again anyway. Going by way of the base branch first only churns the
+        # working tree twice and announces "creating a new feature branch from
+        # 'main' instead" - which never comes true, and reads as though the
+        # override had been ignored, the very thing this is here to stop.
+        check_clean_working_dir "$tickets_dir" || return 1
     elif [[ "$current_branch" != "$effective_base" ]]; then
+        # Look before leaping. Everything below checks out '$effective_base' in
+        # order to branch from it, and the ticket's existence used to be checked
+        # after that - so a ticket the base branch does not carry produced
+        # "Ticket not found" from a tree that genuinely did not have it, with the
+        # caller left standing on the base branch and never told it had moved.
+        # Three things were wrong with that at once: `start` failed yet HEAD had
+        # changed; the message's own advice made it worse, because `list` on the
+        # base branch answers "(No tickets found)" and hardens the wrong
+        # conclusion; and "does not exist" was false - the ticket was right there
+        # a moment earlier. The check costs nothing extra here: base_has_ticket
+        # was already read above, from the branch that still holds the ticket.
+        if [[ "$base_has_ticket" != "true" ]]; then
+            if [[ -f "$ticket_file" ]]; then
+                # Name the whole ticket directory, not just ticket.md: note.md and
+                # any ticket_files entries belong to the ticket, and advice that
+                # moved one file would land the user on the base branch with a
+                # ticket whose note had been left behind.
+                local _carry="$ticket_file"
+                [[ "${ticket_file##*/}" == "ticket.md" ]] && _carry="${ticket_file%/ticket.md}/"
+                cat >&2 << EOF
+Error: Ticket is not on its base branch
+The ticket is in this tree, but the branch it is based on does not have it:
+  ticket:       $ticket_file
+  base_branch:  $effective_base
+  you are on:   $current_branch
+Creating the feature branch means checking out the base branch first, which
+would walk away from the only copy of the ticket. Nothing was switched.
+
+Pick one:
+1. Put the ticket on the base branch and start again:
+     git checkout $effective_base
+     git checkout $current_branch -- $_carry
+     git commit -m "Add ticket"
+2. Or set base_branch in the ticket to the branch this work is really based on.
+3. Or start it in a worktree, which brings the ticket across for you:
+     $SCRIPT_COMMAND start --worktree $ticket_name
+EOF
+            else
+                # Not here and not on the base branch: it is simply not anywhere,
+                # which is the one case where the old message was right. Said
+                # before the checkout rather than after, so the advice to run
+                # 'list' is given somewhere 'list' can still see the tickets.
+                ticket_not_found_error "$ticket_file" >&2
+            fi
+            return 1
+        fi
+
         # We're not on the effective base branch - handle different scenarios
         local git_status_output
-        if ! git_status_output=$(git status --porcelain 2>&1); then
+        # Only stdout is the porcelain listing. Folding stderr in here made any
+        # warning git happens to emit - an unreadable ~/.config/git/ignore, say,
+        # which is the normal state of a CI container - read as an uncommitted
+        # change, so `start` refused to leave a perfectly clean feature branch
+        # and told the user to commit files that were already committed.
+        if ! git_status_output=$(git status --porcelain 2>/dev/null); then
             echo "Error: Failed to check git status" >&2
             echo "Git repository may be corrupted or inaccessible" >&2
             return 1
@@ -3793,24 +5089,93 @@ EOF
             fi
         fi
         if [[ "$ticket_in_base" != "true" ]]; then
-            cat >&2 << EOF
-Error: Ticket not found
-Ticket '$ticket_file' does not exist. Please:
-1. Check the ticket name spelling
-2. Run '$SCRIPT_COMMAND list' to see available tickets
-3. Use '$SCRIPT_COMMAND new <slug>' to create a new ticket
-EOF
+            ticket_not_found_error "$ticket_file" >&2
             return 1
         fi
     fi
     
-    # Create branch name
-    local branch_name="${branch_prefix}${ticket_name}"
+    # Create branch name. A ticket may name its own branch, which is how a
+    # ticket whose branch already exists - created by a bot from an issue
+    # number, say - is worked on with the ordinary commands instead of around
+    # them. Resuming an existing branch is already handled below, so "the branch
+    # is already there" needs nothing extra here.
+    local branch_name
+    if [[ -n "$pre_switch_branch_override" ]]; then
+        branch_name="$pre_switch_branch_override"
+    elif [[ -f "$ticket_file" ]]; then
+        branch_name=$(ticket_branch_name "$ticket_file" "$branch_prefix" "$ticket_name")
+    else
+        # Worktree mode can reach here with the ticket only in git, never on
+        # disk in this tree. Read the override out of the object instead.
+        local _branch_override=""
+        local _probe
+        for _probe in "$(get_current_branch)" "$default_branch"; do
+            [[ -z "$_probe" ]] && continue
+            # A probe that does not carry this ticket is the normal case, not an
+            # error: the branch we stand on is whatever the cwd happens to be,
+            # and the cwd can be another ticket's worktree, whose branch was cut
+            # before this ticket existed. `git show` ends with 128 there, and a
+            # bare assignment hands that 128 straight to `set -e` - with git's
+            # own message already discarded, so the run ends saying nothing at
+            # all. Swallow the miss and let the next probe answer.
+            _branch_override=$( { git -C "$main_repo" show "${_probe}:${ticket_file}" 2>/dev/null || true; } \
+                               | _ticket_branch_from_stream)
+            [[ -n "$_branch_override" ]] && break
+        done
+        if [[ -n "$_branch_override" ]]; then
+            branch_name="$_branch_override"
+        else
+            branch_name="${branch_prefix}${ticket_name}"
+        fi
+    fi
+
+    # The ticket lives only on this branch, and we are already on it: stamp the
+    # start time here and leave the base branch alone. Falling through would
+    # reach the "branch already exists" path below, which resumes without ever
+    # recording a start - so a ticket created this way would stay `todo` for
+    # good, and the bot workflows this serves would go on writing started_at by
+    # hand, which is what having a `start` command is meant to end.
+    if [[ "$on_own_branch" == "true" ]]; then
+        local _own_started
+        _own_started=$(get_yaml_field "$(extract_yaml_frontmatter "$ticket_file")" "started_at")
+
+        if is_null_or_empty "$_own_started"; then
+            local _own_timestamp=$(get_utc_timestamp)
+            update_yaml_frontmatter_field "$ticket_file" "started_at" "$_own_timestamp" || {
+                echo "Error: Failed to record the start time in '$ticket_file'" >&2
+                return 1
+            }
+            # No base-branch hashes to pass: there is no fast-forward to clear a
+            # path for, which is what the last argument says.
+            record_start_on_base "." "$main_repo" "$effective_base" "$branch_name" \
+                "$ticket_file" "$note_file_rel" "" "" "$no_verify" "true" \
+                ${extra_ff_pairs[@]+"${extra_ff_pairs[@]}"}
+            echo "Started ticket: $ticket_name"
+        else
+            echo "Ticket was already started on '$branch_name'."
+            echo "Resumed ticket: $ticket_name"
+        fi
+
+        create_current_ticket_symlinks "." "$tickets_dir" "$ticket_name" || return 1
+        ensure_ticket_tmp_dir "." "$tickets_dir" "$ticket_name"
+        emit_active_ticket_paths "." "$tickets_dir" "$ticket_name"
+
+        if [[ -n "$start_success_message" ]]; then
+            echo ""
+            echo "$start_success_message"
+        fi
+        return 0
+    fi
 
     # Determine worktree path if using worktree mode.
     # Anchor the worktree path on main_repo (not cwd's toplevel) so callers
     # inside other worktrees still produce the canonical path.
     local wt_path=""
+    # Whether this run is the one that built the worktree. post_start_command is
+    # preparation, not upkeep: re-running `npm ci` every time somebody resumes a
+    # ticket would make resuming slow for no gain, and a worktree that was
+    # already there has already been prepared.
+    local _wt_created=false
     if [[ "$use_worktree" == "true" ]]; then
         local project_root="$main_repo"
         local project_name=$(basename "$project_root")
@@ -3874,6 +5239,7 @@ EOF
                 fi
                 mkdir -p "$(dirname "$wt_path")"
                 run_git_command "git -C $main_repo worktree add $wt_path $branch_name" || return 1
+                _wt_created=true
             fi
         else
             # Checkout existing branch (original behavior)
@@ -3907,6 +5273,70 @@ EOF
             echo "Feature branch '$branch_name' is $ahead_count commit(s) ahead of '$effective_base'."
         fi
 
+        # A branch that already exists does not mean the ticket was ever started.
+        # `start` creates the branch before it stamps, so anything that goes
+        # wrong in between - a malformed frontmatter, an interrupted run - leaves
+        # the branch behind with started_at still null. Every later `start` then
+        # came through this resume path, which never stamped, so the ticket
+        # stayed `todo` for good and `close` refused it with "Ticket not
+        # started", leaving hand-editing the frontmatter as the only way on.
+        local _resume_ticket_file="$ticket_file"
+        [[ "$use_worktree" == "true" ]] && _resume_ticket_file="${wt_path}/${ticket_file}"
+        if [[ -f "$_resume_ticket_file" ]]; then
+            local _resume_started
+            _resume_started=$(get_yaml_field "$(extract_yaml_frontmatter "$_resume_ticket_file")" "started_at")
+            if is_null_or_empty "$_resume_started"; then
+                echo "Ticket has no start time yet; recording it now."
+                local _resume_ts=$(get_utc_timestamp)
+                if update_yaml_frontmatter_field "$_resume_ticket_file" "started_at" "$_resume_ts"; then
+                    local _resume_wt="."
+                    [[ "$use_worktree" == "true" ]] && _resume_wt="$wt_path"
+                    local _resume_skip_ff=true
+                    [[ "$base_has_ticket" == "true" ]] && _resume_skip_ff=false
+                    # ...and not onto a branch that carries somebody's work.
+                    # The fast-forward exists so the base branch can see the
+                    # stamp, and it is harmless where the branch holds nothing
+                    # but this ticket's own files - which is the shape of every
+                    # branch `start` creates itself, and of a branch that only
+                    # adopted the ticket by writing `branch:` into it. A branch
+                    # we are merely resuming need not be that shape: a bot can
+                    # have cut it and committed before anyone ran `start`, an
+                    # interrupted `start` leaves the branch behind with
+                    # started_at still null, and the already-started error tells
+                    # people to reset started_at by hand. Fast-forwarding there
+                    # carried every commit on the branch into the base branch -
+                    # a merge nobody asked `start` for, which broke close's
+                    # one-commit-per-ticket history and outlived `cancel`, whose
+                    # whole point is not to merge. The test is what the branch
+                    # touches, not how far ahead it is: ahead_count counts the
+                    # ticket's own bookkeeping too, and holding the base branch
+                    # back for that would cost the thing the fast-forward is for.
+                    local _resume_ahead_hold=false
+                    if [[ "$_resume_skip_ff" == "false" ]] && [[ "$ahead_count" -gt 0 ]] \
+                        && ! branch_carries_only "$main_repo" "$effective_base" "$branch_name" \
+                            "$ticket_file" "$note_file_rel" \
+                            ${extra_rels[@]+"${extra_rels[@]}"}; then
+                        _resume_skip_ff=true
+                        _resume_ahead_hold=true
+                    fi
+                    record_start_on_base "$_resume_wt" "$main_repo" "$effective_base" "$branch_name" \
+                        "$ticket_file" "$note_file_rel" "$base_ticket_hash" "$base_note_hash" \
+                        "$no_verify" "$_resume_skip_ff" \
+                        ${extra_ff_pairs[@]+"${extra_ff_pairs[@]}"}
+                    if [[ "$_resume_ahead_hold" == "true" ]]; then
+                        echo "Note: '$effective_base' was left where it is."
+                        echo "  '$branch_name' is $ahead_count commit(s) ahead of it and carries changes"
+                        echo "  outside this ticket's own files. Advancing '$effective_base' onto the start"
+                        echo "  commit would take that work along with it - a merge, not a start. The start"
+                        echo "  time is committed on the branch, 'list' reads it from there, and the work"
+                        echo "  reaches '$effective_base' when you close the ticket."
+                    fi
+                else
+                    echo "Warning: Could not record the start time in '$_resume_ticket_file'" >&2
+                fi
+            fi
+        fi
+
         # Determine target directory for symlinks
         local link_dir="."
         if [[ "$use_worktree" == "true" ]]; then
@@ -3921,6 +5351,16 @@ EOF
         # entries that already exist in the target).
         if [[ "$use_worktree" == "true" ]] && [[ ${#copy_files_list[@]} -gt 0 ]]; then
             copy_worktree_files "$main_repo" "$wt_path" "${copy_files_list[@]}"
+        fi
+        # The project's own preparation, for the files a copy cannot produce
+        # (node_modules and the like). Only when this run built the worktree,
+        # and before the paths block below, so an install log does not push the
+        # one piece of output an agent has to read off the top of the screen.
+        if [[ "$_wt_created" == "true" ]] && [[ "$no_post_start" == "false" ]]; then
+            local _ps_dir=""
+            [[ "${ticket_file##*/}" == "ticket.md" ]] && _ps_dir="${ticket_file%/ticket.md}"
+            post_start_run "$post_start_command" "$wt_path" "$ticket_name" \
+                "$_ps_dir" "$ticket_file" "$branch_name" "$effective_base"
         fi
         echo "Resumed ticket: $ticket_name"
         echo "Continuing work on existing feature branch."
@@ -3945,12 +5385,15 @@ EOF
         return 0
     fi
 
-    # Branch doesn't exist - check if ticket is already started
-    local yaml_content=$(extract_yaml_frontmatter "$ticket_file")
-    echo "$yaml_content" >| /tmp/ticket_yaml.yml
-    yaml_parse /tmp/ticket_yaml.yml
-    local started_at=$(yaml_get "started_at" || echo "null")
-    rm -f /tmp/ticket_yaml.yml
+    # Branch doesn't exist - check if ticket is already started. The ticket may
+    # not be in this tree (see ticket_frontmatter_text); reading the missing
+    # path would print "File not found" and then read as never started, which
+    # is the one answer this check must not give by accident.
+    local started_at
+    started_at=$(get_yaml_field \
+        "$(ticket_frontmatter_text "$main_repo" "$ticket_file" \
+            "$(get_current_branch)" "$effective_base" "$default_branch")" \
+        "started_at")
 
     if ! is_null_or_empty "$started_at"; then
         cat >&2 << EOF
@@ -3970,6 +5413,7 @@ EOF
         # Create worktree with new branch (operate on main repo, never touch cwd HEAD)
         mkdir -p "$(dirname "$wt_path")"
         run_git_command "git -C $main_repo worktree add -b $branch_name $wt_path $start_from" || return 1
+        _wt_created=true
 
         # If the ticket file isn't on start_from, bring it (and related files)
         # over from cwd's branch. Note: cwd is unchanged in worktree mode, so
@@ -3986,6 +5430,13 @@ EOF
                 # Legacy flat layout
                 git -C "$wt_path" checkout "$prev_branch" -- "${tickets_dir}/${ticket_name}-note.md" 2>/dev/null || true
             fi
+            # The ticket's companion files from config's ticket_files are part
+            # of the ticket, so they come across with it.
+            local _wc_i=0
+            while (( _wc_i < ${#extra_rels[@]} )); do
+                git -C "$wt_path" checkout "$prev_branch" -- "${extra_rels[$_wc_i]}" 2>/dev/null || true
+                _wc_i=$((_wc_i + 1))
+            done
             git -C "$wt_path" checkout "$prev_branch" -- "${tickets_dir}/README.md" 2>/dev/null || true
         fi
 
@@ -4004,13 +5455,29 @@ EOF
             fi
         fi
 
+        # The companion files are decided one by one rather than under the
+        # ticket.md test above: a ticket committed on the base branch whose
+        # ticket_files entry was added afterwards leaves ticket.md already in
+        # the worktree, which skipped that whole block and left the entry
+        # behind - the same leak by a different route.
+        local _wf_i=0
+        while (( _wf_i < ${#extra_rels[@]} )); do
+            local _wf_rel="${extra_rels[$_wf_i]}"
+            _wf_i=$((_wf_i + 1))
+            if [[ ! -f "${wt_path}/${_wf_rel}" ]] && [[ -f "$_wf_rel" ]]; then
+                mkdir -p "${wt_path}/$(dirname "$_wf_rel")"
+                cp "$_wf_rel" "${wt_path}/${_wf_rel}"
+            fi
+        done
+
         # Update ticket started_at in worktree
         local timestamp=$(get_utc_timestamp)
         update_yaml_frontmatter_field "${wt_path}/${ticket_file}" "started_at" "$timestamp"
 
         record_start_on_base "$wt_path" "$main_repo" "$effective_base" "$branch_name" \
             "$ticket_file" "$note_file_rel" "$base_ticket_hash" "$base_note_hash" \
-            "$no_verify"
+            "$no_verify" "false" \
+            ${extra_ff_pairs[@]+"${extra_ff_pairs[@]}"}
 
         # Create symlinks in worktree directory (handles new + legacy layouts;
         # for new-format tickets this also sets up current-ticket/ dir symlink).
@@ -4021,6 +5488,16 @@ EOF
         # gitignored .env). Idempotent — skips entries that already exist.
         if [[ ${#copy_files_list[@]} -gt 0 ]]; then
             copy_worktree_files "$main_repo" "$wt_path" "${copy_files_list[@]}"
+        fi
+        # See the resume path above: preparation the project owns, run in the
+        # worktree, before the paths block. The _wt_created test is always true
+        # here - this branch is the one that creates the worktree - and is kept
+        # so both call sites read the same and neither can drift.
+        if [[ "$_wt_created" == "true" ]] && [[ "$no_post_start" == "false" ]]; then
+            local _ps_dir_new=""
+            [[ "${ticket_file##*/}" == "ticket.md" ]] && _ps_dir_new="${ticket_file%/ticket.md}"
+            post_start_run "$post_start_command" "$wt_path" "$ticket_name" \
+                "$_ps_dir_new" "$ticket_file" "$branch_name" "$effective_base"
         fi
         echo "Started ticket: $ticket_name"
         # Emit resolved paths relative to the worktree (that's where the agent
@@ -4061,7 +5538,8 @@ EOF
 
         record_start_on_base "." "$main_repo" "$effective_base" "$branch_name" \
             "$ticket_file" "$note_file_rel" "$base_ticket_hash" "$base_note_hash" \
-            "$no_verify"
+            "$no_verify" "false" \
+            ${extra_ff_pairs[@]+"${extra_ff_pairs[@]}"}
 
         # Create current-* symlinks (handles new + legacy layouts).
         create_current_ticket_symlinks "." "$tickets_dir" "$ticket_name" || return 1
@@ -4080,6 +5558,7 @@ EOF
 
 # Restore current ticket link
 cmd_restore() {
+    pdh_select_bot_config
     # Check prerequisites
     check_git_repo || return 1
     check_config || return 1
@@ -4093,24 +5572,25 @@ cmd_restore() {
     local tickets_dir=$(yaml_get "tickets_dir" || echo "$DEFAULT_TICKETS_DIR")
     local branch_prefix=$(yaml_get "branch_prefix" || echo "$DEFAULT_BRANCH_PREFIX")
     local restore_success_message=$(yaml_get "restore_success_message" || echo "$DEFAULT_RESTORE_SUCCESS_MESSAGE")
+    config_read_ticket_files
     
     # Get current branch
     local current_branch=$(get_current_branch)
     
-    # Check if on feature branch
-    if [[ ! "$current_branch" =~ ^${branch_prefix} ]]; then
+    # Check if on feature branch. Either the branch carries the configured
+    # prefix, or some ticket's frontmatter names it - a ticket that says which
+    # branch it lives on is on a feature branch by its own account.
+    local ticket_name
+    if ! ticket_name=$(ticket_name_for_branch "$current_branch" "$tickets_dir" "$branch_prefix"); then
         cat >&2 << EOF
 Error: Not on a feature branch
 Current branch '$current_branch' is not a feature branch. Please:
 1. Switch to a feature branch (${branch_prefix}*)
-2. Or start a new ticket: $SCRIPT_COMMAND start <ticket-name>
-3. Feature branches should start with '$branch_prefix'
+2. Or set 'branch: $current_branch' in the ticket's frontmatter to claim it
+3. Or start a new ticket: $SCRIPT_COMMAND start <ticket-name>
 EOF
         return 1
     fi
-    
-    # Extract ticket name from branch
-    local ticket_name="${current_branch#"$branch_prefix"}"
 
     # Resolve ticket layout & path. Prefer new-format (per-ticket dir); fall
     # back to legacy flat. Check both open and done/ locations.
@@ -4233,6 +5713,7 @@ cmd_check() {
     # block at the end knows which note to read.
     local checklist_ticket=""
 
+    pdh_select_bot_config
     # Check prerequisites
     check_git_repo || return 1
     check_config || return 1
@@ -4246,11 +5727,14 @@ cmd_check() {
     local default_branch=$(yaml_get "default_branch" || echo "$DEFAULT_BRANCH")
     local tickets_dir=$(yaml_get "tickets_dir" || echo "$DEFAULT_TICKETS_DIR")
     local branch_prefix=$(yaml_get "branch_prefix" || echo "$DEFAULT_BRANCH_PREFIX")
+    local repository=$(yaml_get "repository" || echo "$DEFAULT_REPOSITORY")
     check_legacy_checklist_key || return 1
     # Read here: the yaml-sh globals get reused for the ticket's frontmatter
     # further down.
     config_read_list "require_checklist_groups"
     local _required_groups=(${CONFIG_LIST[@]+"${CONFIG_LIST[@]}"})
+    config_read_list "append_only_files"
+    local _append_only_files=(${CONFIG_LIST[@]+"${CONFIG_LIST[@]}"})
     
     # Get current branch
     local current_branch=$(get_current_branch)
@@ -4267,7 +5751,7 @@ cmd_check() {
         else
             ticket_name=$(basename "$ticket_file" .md)
         fi
-        local expected_branch="${branch_prefix}${ticket_name}"
+        local expected_branch=$(ticket_branch_name "$ticket_file" "$branch_prefix" "$ticket_name")
         
         if [[ "$current_branch" == "$expected_branch" ]]; then
             # Case 1: current-ticket.md exists and matches branch
@@ -4292,9 +5776,11 @@ cmd_check() {
             echo "You can view available tickets with: $SCRIPT_COMMAND list"
             echo "Create a new ticket with: $SCRIPT_COMMAND new <name>"
             echo "Start working on a ticket with: $SCRIPT_COMMAND start <ticket-name>"
-        elif [[ "$current_branch" =~ ^${branch_prefix} ]]; then
-            # Cases 4-5: On feature branch
-            local ticket_name="${current_branch#"$branch_prefix"}"
+        elif [[ "$current_branch" =~ ^${branch_prefix} ]] || ticket_claiming_branch "$current_branch" "$tickets_dir" >/dev/null; then
+            # Cases 4-5: On feature branch - either the configured prefix, or a
+            # ticket whose frontmatter names this branch.
+            local ticket_name
+            ticket_name=$(ticket_name_for_branch "$current_branch" "$tickets_dir" "$branch_prefix")
             # Resolve to either new-format or legacy path; prefer new-format.
             local ticket_file
             if [[ -f "${tickets_dir}/${ticket_name}/ticket.md" ]]; then
@@ -4429,6 +5915,39 @@ cmd_check() {
     checklist_ticket_file=$(get_ticket_file "$checklist_ticket" "$tickets_dir")
     checklist_note_file=$(get_note_file "$checklist_ticket" "$tickets_dir")
 
+    # --- append-only files ---
+    # Shown, never judged. `check` runs mid-ticket, and a rule that failed here
+    # would be switched off long before the close it is meant to guard; close is
+    # where a removal is refused. Printing it now is what lets someone put the
+    # lines back while the branch is still theirs to add to.
+    local _ao_dir=""
+    if [[ "${checklist_ticket_file##*/}" == "ticket.md" ]]; then
+        _ao_dir="${checklist_ticket_file%/ticket.md}"
+    fi
+    if [[ ${#_append_only_files[@]} -gt 0 ]] && [[ -n "$_ao_dir" ]]; then
+        local _ao_base_branch
+        _ao_base_branch=$(get_yaml_field "$(extract_yaml_frontmatter "$checklist_ticket_file")" "base_branch")
+        if is_null_or_empty "$_ao_base_branch" || \
+           [[ "$(echo "$_ao_base_branch" | tr '[:upper:]' '[:lower:]')" == "default" ]]; then
+            _ao_base_branch="$default_branch"
+        fi
+        # Say nothing at all when this ticket has none of the declared files:
+        # "intact" about a file that was never there reads as a pass where
+        # there was nothing to pass.
+        local _ao_present=false _ao_rel
+        for _ao_rel in ${_append_only_files[@]+"${_append_only_files[@]}"}; do
+            [[ -f "${_ao_dir}/${_ao_rel}" ]] && _ao_present=true
+        done
+        local _ao_base
+        if [[ "$_ao_present" == "true" ]] && _ao_base=$(append_only_base_ref "$_ao_base_branch" "$repository"); then
+            echo ""
+            if append_only_check "$_ao_base" "$_ao_dir" \
+                    ${_append_only_files[@]+"${_append_only_files[@]}"}; then
+                echo "✓ Append-only files intact (measured against '$_ao_base')"
+            fi
+        fi
+    fi
+
     if [[ "$require_given" == "true" ]]; then
         if [[ ! -f "$checklist_ticket_file" && ! -f "$checklist_note_file" ]]; then
             echo ""
@@ -4447,16 +5966,73 @@ cmd_check() {
         ${_required_groups[@]+"${_required_groups[@]}"}
 }
 
+cmd_decision() {
+    check_git_repo || return 1
+    check_config || return 1
+    yaml_parse "$CONFIG_FILE" || return 1
+    local tickets_dir=$(yaml_get "tickets_dir" || echo "$DEFAULT_TICKETS_DIR")
+    local branch_prefix=$(yaml_get "branch_prefix" || echo "$DEFAULT_BRANCH_PREFIX")
+    if [[ ! -f pdh/scripts/pdh-ticket-ready.sh ]]; then
+        echo "Error: This project does not provide PDH decision." >&2
+        return 1
+    fi
+
+    local current_branch ticket_name work
+    if current_branch=$(git symbolic-ref --quiet --short HEAD) &&
+       ticket_name=$(ticket_name_for_branch "$current_branch" "$tickets_dir" "$branch_prefix"); then
+        work="$tickets_dir/$ticket_name"
+        if [[ -f "$work/ticket.md" ]] &&
+           [[ "$(ticket_branch_name "$work/ticket.md" "$branch_prefix" "$ticket_name")" == "$current_branch" ]]; then
+            bash pdh/scripts/pdh-ticket-ready.sh decision "$work" "$@"
+            return $?
+        fi
+    fi
+    echo "Error: Run $SCRIPT_COMMAND decision in the ticket's feature worktree." >&2
+    return 1
+}
+
+# Creation on this version identifies new PDH tickets even when a squash
+# leaves the original agreement commit outside the base branch history.
+pdh_requires_feature_close() {
+    local ticket_file="$1" work="${1%/ticket.md}"
+    local scope="$work/scope.md"
+    if grep -qx '## 独立検収' "$scope" 2>/dev/null ||
+       git grep -q -x '## 独立検収' HEAD -- "$scope"; then
+        return 0
+    fi
+    local agreed
+    agreed=$(git show "HEAD:$work/progress.md" 2>/dev/null | sed -n 's/^- 初回合意 | //p')
+    if [[ "$agreed" =~ ^([a-f0-9]{40}|[a-f0-9]{64})$ ]]; then
+        if git cat-file -e "$agreed:pdh/scripts/pdh_judge_codex.py" 2>/dev/null ||
+           git cat-file -e "$agreed:scripts/pdh_judge_codex.py" 2>/dev/null ||
+           git grep -q -x '## 独立検収' "$agreed" -- "$scope" 2>/dev/null; then
+            return 0
+        fi
+    fi
+    local created
+    created=$(git log --diff-filter=A --format=%H -- "$ticket_file" | tail -n 1)
+    [[ -n "$created" ]] && {
+        git cat-file -e "$created:pdh/scripts/pdh_judge_codex.py" 2>/dev/null ||
+        git cat-file -e "$created:scripts/pdh_judge_codex.py" 2>/dev/null
+    }
+}
+
 # Finalize a ticket without merging (close --no-merge).
 # Assumes the ticket's changes are already on the base branch (e.g. the PR
 # was merged on GitHub). Only sets closed_at, moves ticket/note to done/,
 # commits on the current branch and pushes. No squash-merge, no branch
 # switching, no worktree/remote-branch operations.
+#
+# Not gated by append_only_files: this runs on the base branch after the feature
+# branch was merged elsewhere, so <base>..HEAD is empty and there is no branch
+# history left to measure. `check` on the feature branch is where that is caught.
+#
 # Usage: cmd_close_no_merge <ticket-name> <closed-at-override> <no-push>
 cmd_close_no_merge() {
     local ticket_name_arg="$1"
     local closed_at_override="$2"
     local no_push="$3"
+    local dry_run="${4:-false}"
 
     if [[ -z "$ticket_name_arg" ]]; then
         echo "Error: <ticket-name> is required with --no-merge" >&2
@@ -4482,6 +6058,16 @@ cmd_close_no_merge() {
     local auto_push=$(yaml_get "auto_push" || echo "$DEFAULT_AUTO_PUSH")
     local close_success_message=$(yaml_get "close_success_message" || echo "$DEFAULT_CLOSE_SUCCESS_MESSAGE")
     local tickets_dir=$(yaml_get "tickets_dir" || echo "$DEFAULT_TICKETS_DIR")
+    local default_branch=$(yaml_get "default_branch" || echo "$DEFAULT_BRANCH")
+    local require_checklist=$(yaml_get "require_checklist" || echo "$DEFAULT_REQUIRE_CHECKLIST")
+    local pre_close_command=$(yaml_get "pre_close_command" || echo "$DEFAULT_PRE_CLOSE_COMMAND")
+    check_legacy_checklist_key || return 1
+    # Read the lists while yaml_get still holds the config: the ticket's own
+    # frontmatter is parsed into the same globals further down.
+    config_read_list "require_checklist_groups"
+    local _required_groups=(${CONFIG_LIST[@]+"${CONFIG_LIST[@]}"})
+    config_read_list "append_only_files"
+    local _append_only_files=(${CONFIG_LIST[@]+"${CONFIG_LIST[@]}"})
 
     # Normalize ticket name (accept name, path, or .md)
     local ticket_name=$(extract_ticket_name "$ticket_name_arg")
@@ -4504,10 +6090,83 @@ cmd_close_no_merge() {
         done_note="${done_dir}/${ticket_name}-note.md"
     fi
 
-    # Idempotent: already finalized (either layout in done/)
-    if [[ -f "${done_dir}/${ticket_name}/ticket.md" ]] || [[ -f "${done_dir}/${ticket_name}.md" ]]; then
-        echo "Ticket already finalized: $ticket_name"
-        return 0
+    # Already in done/. Re-running close here used to be a flat success - the
+    # command is meant to be idempotent, a bot that retries should not be
+    # punished for it. But "idempotent" only holds while nothing has changed,
+    # and off the base branch something can: the move into done/ rides in on the
+    # PR there (a workflow token cannot push to a protected default branch), so
+    # a human can read the PR and ask for changes while the ticket sits in done/.
+    # The gates - checklist, append-only, pre_close_command - had already run
+    # against the branch as it was. Reporting success again afterwards meant a
+    # gate that refuses --force could be walked around by finalizing first and
+    # fixing after, and nothing said so.
+    #
+    # So: on the base branch, unchanged (the merge has happened; see the long
+    # comment on the gates below). Off it, the answer depends on whether the
+    # branch has moved since the ticket was finalized - `reopen` is the way
+    # back, and it is what the refusal names.
+    local _done_fm_file=""
+    if [[ -f "${done_dir}/${ticket_name}/ticket.md" ]]; then
+        _done_fm_file="${done_dir}/${ticket_name}/ticket.md"
+    elif [[ -f "${done_dir}/${ticket_name}.md" ]]; then
+        _done_fm_file="${done_dir}/${ticket_name}.md"
+    fi
+    if [[ -n "$_done_fm_file" ]]; then
+        local _fin_branch=$(get_current_branch)
+        local _fin_fm=$(extract_yaml_frontmatter "$_done_fm_file")
+        local _fin_base=$(ticket_base_from_frontmatter "$_fin_fm" "$default_branch")
+
+        if [[ "$_fin_branch" == "$default_branch" ]] || [[ "$_fin_branch" == "$_fin_base" ]]; then
+            echo "Ticket already finalized: $ticket_name"
+            return 0
+        fi
+
+        # Which commit put the ticket in done/, and what came after it on this
+        # branch. The commit is found with --diff-filter=A on the done/ path
+        # rather than by taking the newest commit that touched the file: the
+        # commits that follow a finalize routinely touch the ticket too (a note
+        # written as the work goes on is the normal case), and reading the
+        # newest of those as the finalize point would make every such branch
+        # look untouched - the hole this is closing, closed in a way that opens
+        # whenever anyone keeps notes.
+        local _fin_sha=$(git log --diff-filter=A -1 --format=%H -- "$_done_fm_file" 2>/dev/null)
+        if [[ -z "$_fin_sha" ]]; then
+            cat >&2 << EOF
+Error: Ticket is in done/, but no commit put it there
+The ticket file is in done/ and this branch's history does not contain the move,
+so there is no point to measure "has anything changed since" against:
+  ticket:      $_done_fm_file
+  you are on:  $_fin_branch
+Commit the move, or bring the ticket back with reopen and close it again:
+  $SCRIPT_COMMAND reopen $ticket_name
+Nothing was closed.
+EOF
+            return 1
+        fi
+
+        local _fin_after=$(git rev-list --count "${_fin_sha}..HEAD" 2>/dev/null || echo 0)
+        if [[ "$_fin_after" -eq 0 ]]; then
+            echo "Ticket already finalized: $ticket_name"
+            return 0
+        fi
+
+        cat >&2 << EOF
+Error: Ticket was already finalized, and the branch has moved since
+The gates this command applies off the base branch - the checklist, the
+append-only files, pre_close_command - ran when the ticket was finalized. They
+have not seen what the branch holds now:
+  ticket:        $_done_fm_file
+  finalized at:  ${_fin_sha:0:7}
+  new commits:   $_fin_after
+  you are on:    $_fin_branch
+Closing again here would report success without checking any of it.
+
+Bring the ticket back into the working set, then close it again:
+  $SCRIPT_COMMAND reopen $ticket_name
+  $SCRIPT_COMMAND close --no-merge $ticket_name
+Nothing was closed.
+EOF
+        return 1
     fi
 
     # Target must exist
@@ -4522,7 +6181,108 @@ EOF
     fi
 
     local current_branch=$(get_current_branch)
-    local description=$(get_yaml_field "$(extract_yaml_frontmatter "$ticket_file")" "description")
+    local _fm=$(extract_yaml_frontmatter "$ticket_file")
+    local description=$(get_yaml_field "$_fm" "description")
+
+    # --- gates ---
+    #
+    # `--no-merge` was written for the run that happens on the base branch after
+    # a PR has been merged, and it skipped the checklist and append-only gates on
+    # the grounds that there is nothing left to measure there: the feature branch
+    # is gone and the base branch's own history says nothing about it.
+    #
+    # That reasoning was about where the command runs, not about the command, and
+    # the same command now also runs before the PR exists - on the ticket's own
+    # branch, because a workflow token cannot push to a protected default branch,
+    # so the move into done/ has to ride in on the PR instead. There the gates are
+    # perfectly measurable, and skipping them meant a gate that refuses `--force`
+    # could be walked around by changing where close was called from, silently.
+    #
+    # So: off the base branch, the gates apply. On it, they still do not - the PR
+    # is already merged by then, and refusing would strand the ticket outside
+    # done/ without giving anyone an action that helps.
+    local _gated=false
+    if [[ "$current_branch" != "$default_branch" ]]; then
+        local _ticket_base=$(ticket_base_from_frontmatter "$_fm" "$default_branch")
+        # A ticket whose own base_branch is where we are standing is the
+        # after-the-merge case too, whatever default_branch says.
+        [[ "$current_branch" != "$_ticket_base" ]] && _gated=true
+    fi
+
+    if [[ "$_gated" == "false" && "$is_new_format" == "true" &&
+          ( "$pre_close_command" == "bash pdh/scripts/pdh-ticket-ready.sh" ||
+            "$pre_close_command" == "bash scripts/pdh-ticket-ready.sh" ) ]] &&
+       pdh_requires_feature_close "$ticket_file"; then
+        echo "Error: PDH independent acceptance requires $SCRIPT_COMMAND close in the ticket's feature worktree." >&2
+        echo "Nothing was closed." >&2
+        return 1
+    fi
+
+    if [[ "$_gated" == "true" ]]; then
+        local _nm_note_file
+        if [[ "${ticket_file##*/}" == "ticket.md" ]]; then
+            _nm_note_file="${ticket_file%/ticket.md}/note.md"
+        else
+            _nm_note_file="${ticket_file%.md}-note.md"
+        fi
+
+        # Declared groups first, for the same reason as in close: "the section is
+        # not in the file" is the more basic answer of the two.
+        if [[ ${#_required_groups[@]} -gt 0 ]]; then
+            if ! checklist_require_groups "$ticket_file" "$_nm_note_file" \
+                    ${_required_groups[@]+"${_required_groups[@]}"} >&2; then
+                echo "Nothing was closed." >&2
+                return 1
+            fi
+        fi
+
+        if [[ "$require_checklist" == "true" ]]; then
+            if ! checklist_gate "$ticket_file" "$_nm_note_file"; then
+                echo "Nothing was closed." >&2
+                return 1
+            fi
+        fi
+
+        if [[ ${#_append_only_files[@]} -gt 0 ]] && [[ "$is_new_format" == "true" ]]; then
+            local _nm_base
+            if _nm_base=$(append_only_base_ref "$_ticket_base" "$repository"); then
+                if ! append_only_check "$_nm_base" "$src_ticket_dir" \
+                        ${_append_only_files[@]+"${_append_only_files[@]}"} >&2; then
+                    echo "Nothing was closed." >&2
+                    return 1
+                fi
+            else
+                echo "Warning: append_only_files: neither '${repository}/${_ticket_base}' nor a local" >&2
+                echo "'${_ticket_base}' exists, so there is nothing to measure against. Check skipped." >&2
+            fi
+        fi
+
+        # The project's own check, under the same condition as the gates above
+        # and for the same reason: off the base branch there is a close to
+        # refuse, and on it the merge has already happened.
+        if ! pre_close_run "$pre_close_command" "$ticket_name" "$src_ticket_dir" \
+                "$ticket_file" "$current_branch" "$_ticket_base"; then
+            echo "Nothing was closed." >&2
+            return 1
+        fi
+    fi
+
+    # --dry-run: every check has passed; stop before anything is written. Used to
+    # be accepted and silently ignored alongside --no-merge, which made it a way
+    # to think you had verified something you had not.
+    if [[ "$dry_run" == "true" ]]; then
+        echo "Dry-run: all preflight checks passed."
+        echo "  ticket file:    $ticket_file"
+        echo "  current branch: $current_branch"
+        if [[ "$_gated" == "true" ]]; then
+            echo "  gates:          applied (not on the ticket's base branch)"
+        else
+            echo "  gates:          skipped (on the base branch; the merge has already happened)"
+        fi
+        echo ""
+        echo "No changes were made. Re-run without --dry-run to finalize the ticket."
+        return 0
+    fi
 
     # Set closed_at (override or now-UTC)
     local timestamp="${closed_at_override:-$(get_utc_timestamp)}"
@@ -4603,7 +6363,13 @@ cmd_close() {
     local no_push=false
     local force=false
     local no_delete_remote=false
-    local keep_worktree=false
+    # Removing the worktree is opt-in. It used to be the default with
+    # --keep-worktree to turn it off, and the help had to tell coding agents they
+    # "must" pass it: forgetting deleted the directory their shell was sitting
+    # in, and every command after that failed with an error that pointed nowhere
+    # near the flag. A left-behind worktree costs one `git worktree remove`; the
+    # other direction costs a confused debugging session.
+    local delete_worktree=false
     local dry_run=false
     local no_merge=false
     local closed_at_override=""
@@ -4625,7 +6391,15 @@ cmd_close() {
                 shift
                 ;;
             --keep-worktree)
-                keep_worktree=true
+                # Deprecated and inert: keeping the worktree is now the default,
+                # so this asks for what already happens. Named explicitly rather
+                # than dropped, because the invocations that pass it are spread
+                # across scripts, docs and workflows, and because swallowing it
+                # with a catch-all would let a typo through as well.
+                shift
+                ;;
+            --delete-worktree)
+                delete_worktree=true
                 shift
                 ;;
             --dry-run|-n)
@@ -4646,7 +6420,7 @@ cmd_close() {
                 ;;
             -*)
                 echo "Error: Unknown option: $1" >&2
-                echo "Usage: $SCRIPT_COMMAND close [--no-push] [--force|-f] [--no-delete-remote] [--keep-worktree] [--dry-run|-n]" >&2
+                echo "Usage: $SCRIPT_COMMAND close [--no-push] [--force|-f] [--no-delete-remote] [--delete-worktree] [--dry-run|-n]" >&2
                 echo "       $SCRIPT_COMMAND close --no-merge [--closed-at <ISO8601-UTC>] [--no-push] <ticket-name>" >&2
                 return 1
                 ;;
@@ -4662,6 +6436,7 @@ cmd_close() {
         esac
     done
 
+    pdh_select_bot_config "$ticket_name_arg"
     # Check prerequisites
     check_git_repo || return 1
     check_config || return 1
@@ -4669,7 +6444,7 @@ cmd_close() {
     # --no-merge: finalize a ticket whose changes are already on the base
     # branch (e.g. after a GitHub PR merge). No squash-merge / branch switch.
     if [[ "$no_merge" == "true" ]]; then
-        cmd_close_no_merge "$ticket_name_arg" "$closed_at_override" "$no_push"
+        cmd_close_no_merge "$ticket_name_arg" "$closed_at_override" "$no_push" "$dry_run"
         return $?
     fi
 
@@ -4733,16 +6508,23 @@ EOF
     local delete_remote_on_close=$(yaml_get "delete_remote_on_close" || echo "$DEFAULT_DELETE_REMOTE_ON_CLOSE")
     local close_success_message=$(yaml_get "close_success_message" || echo "$DEFAULT_CLOSE_SUCCESS_MESSAGE")
     local require_checklist=$(yaml_get "require_checklist" || echo "$DEFAULT_REQUIRE_CHECKLIST")
+    local pre_close_command=$(yaml_get "pre_close_command" || echo "$DEFAULT_PRE_CLOSE_COMMAND")
     check_legacy_checklist_key || return 1
     # Read here, not at the point of use: the ticket's own frontmatter is
     # parsed into the same yaml-sh globals further down, which overwrites the
     # config.
     config_read_list "require_checklist_groups"
     local _required_groups=(${CONFIG_LIST[@]+"${CONFIG_LIST[@]}"})
+    config_read_list "append_only_files"
+    local _append_only_files=(${CONFIG_LIST[@]+"${CONFIG_LIST[@]}"})
     
-    # Check current branch
+    # Check current branch. A ticket that names its own branch is on a feature
+    # branch whatever the branch is called - the prefix is the default naming,
+    # not the definition.
     local current_branch=$(get_current_branch)
-    if [[ ! "$current_branch" =~ ^${branch_prefix} ]]; then
+    local _ticket_branch=$(ticket_branch_override "$ticket_file")
+    if [[ ! "$current_branch" =~ ^${branch_prefix} ]] && \
+       [[ -z "$_ticket_branch" || "$current_branch" != "$_ticket_branch" ]]; then
         cat >&2 << EOF
 Error: Not on a feature branch
 Must be on a feature branch to close ticket. Please:
@@ -4755,8 +6537,7 @@ EOF
     
     # Check ticket status
     local yaml_content=$(extract_yaml_frontmatter "$ticket_file")
-    echo "$yaml_content" >| /tmp/ticket_yaml.yml
-    yaml_parse /tmp/ticket_yaml.yml
+    yaml_parse_text "$yaml_content"
     local started_at=$(yaml_get "started_at" || echo "null")
     local closed_at=$(yaml_get "closed_at" || echo "null")
     local description=$(yaml_get "description" || echo "")
@@ -4765,7 +6546,6 @@ EOF
     if is_null_or_empty "$base_branch" || [[ "$(echo "$base_branch" | tr '[:upper:]' '[:lower:]')" == "default" ]]; then
         base_branch=$(yaml_get "merge_to" || echo "default")
     fi
-    rm -f /tmp/ticket_yaml.yml
 
     # Override default_branch if base_branch is specified in ticket
     local base_branch_lower=$(echo "$base_branch" | tr '[:upper:]' '[:lower:]')
@@ -4890,6 +6670,50 @@ EOF
             echo "Nothing was closed." >&2
             return 1
         fi
+    fi
+
+    # Lines taken back out of a file the project declared append-only.
+    # Deliberately NOT bypassed by --force, for the same reason as the checklist
+    # above: --force speaks to the state of the Git tree, and the way out of
+    # this one is to append the removed lines again in a new commit, which
+    # leaves the record readable. Nothing here is measured against the working
+    # tree, so an uncommitted fix is the author's to make before committing.
+    local _ao_ticket_dir=""
+    if [[ "${ticket_file##*/}" == "ticket.md" ]]; then
+        _ao_ticket_dir="${ticket_file%/ticket.md}"
+    fi
+    if [[ ${#_append_only_files[@]} -gt 0 ]] && [[ -n "$_ao_ticket_dir" ]]; then
+        local _ao_base
+        if _ao_base=$(append_only_base_ref "$default_branch" "$repository"); then
+            if ! append_only_check "$_ao_base" "$_ao_ticket_dir" \
+                    ${_append_only_files[@]+"${_append_only_files[@]}"} >&2; then
+                echo "Nothing was closed." >&2
+                return 1
+            fi
+        else
+            echo "Warning: append_only_files: neither '${repository}/${default_branch}' nor a local" >&2
+            echo "'${default_branch}' exists, so there is nothing to measure against. Check skipped." >&2
+        fi
+    fi
+
+    # The project's own check, last of the gates and before any mutation - the
+    # clean-check, the checklists and the append-only files are ticket.sh's idea
+    # of a finished ticket, and this is the project's. It runs here rather than
+    # in a Git hook because a hook is not in the repo, cannot tell the close
+    # commit from any other, and never runs under --dry-run; what the project
+    # wants checked is a property of closing this ticket, not of making a commit.
+    local _pre_close_name _pre_close_dir=""
+    if [[ "${ticket_file##*/}" == "ticket.md" ]]; then
+        _pre_close_dir="${ticket_file%/ticket.md}"
+        _pre_close_name="${_pre_close_dir##*/}"
+    else
+        _pre_close_name="${ticket_file##*/}"
+        _pre_close_name="${_pre_close_name%.md}"
+    fi
+    if ! pre_close_run "$pre_close_command" "$_pre_close_name" "$_pre_close_dir" \
+            "$ticket_file" "$current_branch" "$default_branch"; then
+        echo "Nothing was closed." >&2
+        return 1
     fi
 
     # --dry-run: all preflight checks passed; exit before any mutation.
@@ -5097,12 +6921,11 @@ EOF
             fi
         fi
 
-        # Optionally remove the worker's feature worktree. Agents pass
-        # --keep-worktree so their shell cwd stays valid and they can
-        # continue on to the next ticket; humans typically let it go.
-        if [[ "$keep_worktree" == "true" ]]; then
-            echo "Worker worktree preserved: $worktree_path"
-            echo "(--keep-worktree: branch '$current_branch' was merged but the worktree stays.)"
+        # Remove the worker's feature worktree only when asked. Leaving it is
+        # the default: the caller's shell is usually inside it.
+        if [[ "$delete_worktree" != "true" ]]; then
+            echo "Worktree preserved: $worktree_path"
+            echo "(branch '$current_branch' was merged; pass --delete-worktree to remove it.)"
         else
             run_git_command "git -C $main_repo worktree remove $worktree_path" || {
                 echo "Warning: Failed to remove worktree at '$worktree_path'" >&2
@@ -5204,7 +7027,8 @@ EOF
 # Cancel the current ticket without merging
 cmd_cancel() {
     local force=false
-    local keep_worktree=false
+    # Opt-in, same as close - see there for why.
+    local delete_worktree=false
 
     # Parse arguments
     while [[ $# -gt 0 ]]; do
@@ -5214,12 +7038,20 @@ cmd_cancel() {
                 shift
                 ;;
             --keep-worktree)
-                keep_worktree=true
+                # Deprecated and inert: keeping the worktree is now the default,
+                # so this asks for what already happens. Named explicitly rather
+                # than dropped, because the invocations that pass it are spread
+                # across scripts, docs and workflows, and because swallowing it
+                # with a catch-all would let a typo through as well.
+                shift
+                ;;
+            --delete-worktree)
+                delete_worktree=true
                 shift
                 ;;
             *)
                 echo "Error: Unknown option: $1" >&2
-                echo "Usage: $SCRIPT_COMMAND cancel [--force|-f] [--keep-worktree]" >&2
+                echo "Usage: $SCRIPT_COMMAND cancel [--force|-f] [--delete-worktree]" >&2
                 return 1
                 ;;
         esac
@@ -5277,9 +7109,12 @@ EOF
     local default_branch=$(yaml_get "default_branch" || echo "$DEFAULT_BRANCH")
     local branch_prefix=$(yaml_get "branch_prefix" || echo "$DEFAULT_BRANCH_PREFIX")
 
-    # Check current branch
+    # Check current branch. As in close: a ticket that names its own branch is
+    # on a feature branch whatever the branch is called.
     local current_branch=$(get_current_branch)
-    if [[ ! "$current_branch" =~ ^${branch_prefix} ]]; then
+    local _ticket_branch=$(ticket_branch_override "$ticket_file")
+    if [[ ! "$current_branch" =~ ^${branch_prefix} ]] && \
+       [[ -z "$_ticket_branch" || "$current_branch" != "$_ticket_branch" ]]; then
         cat >&2 << EOF
 Error: Not on a feature branch
 Must be on a feature branch to cancel ticket. Please:
@@ -5291,8 +7126,7 @@ EOF
 
     # Check ticket status
     local yaml_content=$(extract_yaml_frontmatter "$ticket_file")
-    echo "$yaml_content" >| /tmp/ticket_yaml.yml
-    yaml_parse /tmp/ticket_yaml.yml
+    yaml_parse_text "$yaml_content"
     local started_at=$(yaml_get "started_at" || echo "null")
     local closed_at=$(yaml_get "closed_at" || echo "null")
     local canceled_at=$(yaml_get "canceled_at" || echo "null")
@@ -5302,7 +7136,6 @@ EOF
     if is_null_or_empty "$base_branch" || [[ "$(echo "$base_branch" | tr '[:upper:]' '[:lower:]')" == "default" ]]; then
         base_branch=$(yaml_get "merge_to" || echo "default")
     fi
-    rm -f /tmp/ticket_yaml.yml
 
     # Override default_branch if base_branch is specified
     local base_branch_lower=$(echo "$base_branch" | tr '[:upper:]' '[:lower:]')
@@ -5474,8 +7307,9 @@ EOF
             return 1
         }
 
-        if [[ "$keep_worktree" == "true" ]]; then
-            echo "Worker worktree preserved: $worktree_path"
+        if [[ "$delete_worktree" != "true" ]]; then
+            echo "Worktree preserved: $worktree_path"
+            echo "(pass --delete-worktree to remove it.)"
         else
             run_git_command "git -C $main_repo worktree remove $worktree_path" || {
                 echo "Warning: Failed to remove worktree at '$worktree_path'" >&2
@@ -5549,6 +7383,268 @@ EOF
     echo "Feature branch '$current_branch' has been kept (not deleted)"
 }
 
+# Bring a finalized ticket back into the working set.
+#
+# `close --no-merge` is also used before the PR is merged, on the ticket's own
+# branch, because the move into done/ has to ride in on the PR rather than
+# follow it. That means a ticket can be in done/ while the work is still being
+# argued about: the human reads the PR and asks for changes. There was no way
+# back from there - `start` only looks at the open location, so the ticket
+# stayed in done/ while the branch kept moving.
+#
+# What it does: git mv the ticket back out of done/, set closed_at to null, one
+# commit, re-link current-ticket/ and print the paths. What it deliberately
+# does not do: run `pre_close_command` (nothing is being closed, and a project
+# check that passes here would say the opposite of what it means) or
+# `post_start_command` (the worktree it prepares is the one you are standing
+# in, already prepared).
+#
+# The commit is made with an explicit pathspec, like start's, so a tree that
+# already has edits in it keeps them: being asked for changes is exactly the
+# moment someone has started making them.
+cmd_reopen() {
+    local ticket_name_arg=""
+    local dry_run=false
+    local no_push=false
+
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --dry-run|-n)
+                dry_run=true
+                shift
+                ;;
+            --no-push)
+                no_push=true
+                shift
+                ;;
+            -*)
+                echo "Error: Unknown option: $1" >&2
+                echo "Usage: $SCRIPT_COMMAND reopen [--dry-run|-n] [--no-push] <ticket-name>" >&2
+                return 1
+                ;;
+            *)
+                if [[ -n "$ticket_name_arg" ]]; then
+                    echo "Error: Too many arguments: $1" >&2
+                    echo "Usage: $SCRIPT_COMMAND reopen [--dry-run|-n] [--no-push] <ticket-name>" >&2
+                    return 1
+                fi
+                ticket_name_arg="$1"
+                shift
+                ;;
+        esac
+    done
+
+    check_git_repo || return 1
+    check_config || return 1
+
+    if ! yaml_parse "$CONFIG_FILE"; then
+        echo "Error: Cannot parse configuration file: $CONFIG_FILE" >&2
+        echo "Configuration file may be corrupted or unreadable" >&2
+        return 1
+    fi
+    local tickets_dir=$(yaml_get "tickets_dir" || echo "$DEFAULT_TICKETS_DIR")
+    local default_branch=$(yaml_get "default_branch" || echo "$DEFAULT_BRANCH")
+    local branch_prefix=$(yaml_get "branch_prefix" || echo "$DEFAULT_BRANCH_PREFIX")
+    local repository=$(yaml_get "repository" || echo "$DEFAULT_REPOSITORY")
+    local auto_push=$(yaml_get "auto_push" || echo "$DEFAULT_AUTO_PUSH")
+    local no_verify=$(yaml_get "no_verify" || echo "$DEFAULT_NO_VERIFY")
+    config_read_ticket_files
+
+    if [[ -z "$ticket_name_arg" ]]; then
+        echo "Error: <ticket-name> is required" >&2
+        echo "Usage: $SCRIPT_COMMAND reopen [--dry-run|-n] [--no-push] <ticket-name>" >&2
+        return 1
+    fi
+
+    local ticket_name=$(extract_ticket_name "$ticket_name_arg")
+    local done_dir="${tickets_dir}/done"
+
+    # Locate the ticket in done/, either layout.
+    local is_new_format=false
+    local done_ticket_dir="" done_ticket="" done_note=""
+    local dst_dir="" ticket_file="" note_file=""
+    if [[ -f "${done_dir}/${ticket_name}/ticket.md" ]]; then
+        is_new_format=true
+        done_ticket_dir="${done_dir}/${ticket_name}"
+        done_ticket="${done_ticket_dir}/ticket.md"
+        dst_dir="${tickets_dir}/${ticket_name}"
+        ticket_file="${dst_dir}/ticket.md"
+    elif [[ -f "${done_dir}/${ticket_name}.md" ]]; then
+        done_ticket="${done_dir}/${ticket_name}.md"
+        done_note="${done_dir}/${ticket_name}-note.md"
+        ticket_file="${tickets_dir}/${ticket_name}.md"
+        note_file="${tickets_dir}/${ticket_name}-note.md"
+    else
+        local _open=""
+        [[ -f "${tickets_dir}/${ticket_name}/ticket.md" ]] && _open="${tickets_dir}/${ticket_name}/ticket.md"
+        [[ -z "$_open" ]] && [[ -f "${tickets_dir}/${ticket_name}.md" ]] && _open="${tickets_dir}/${ticket_name}.md"
+        if [[ -n "$_open" ]]; then
+            cat >&2 << EOF
+Error: Ticket is not in done/
+There is nothing to bring back - this ticket is already in the working set:
+  ticket:  $_open
+Work on it with start, or re-link it with restore:
+  $SCRIPT_COMMAND start $ticket_name
+  $SCRIPT_COMMAND restore
+EOF
+        else
+            ticket_not_found_error "$ticket_name" >&2
+        fi
+        return 1
+    fi
+
+    local _fm=$(extract_yaml_frontmatter "$done_ticket")
+
+    # A cancelled ticket is in done/ too, under a -CANCELED- name, and cancel
+    # says the work is not happening. Reopening it would restore the directory
+    # with CANCELED in its name and the decision reversed by a file move.
+    local _canceled=$(get_yaml_field "$_fm" "canceled_at")
+    if ! is_null_or_empty "$_canceled"; then
+        cat >&2 << EOF
+Error: Ticket was cancelled, not closed
+reopen brings back a ticket that was finished; this one was called off:
+  ticket:       $done_ticket
+  canceled_at:  $_canceled
+If the work is happening after all, open a ticket for it:
+  $SCRIPT_COMMAND new <slug>
+EOF
+        return 1
+    fi
+
+    # The working location must be free: a ticket in both places is a state
+    # this command would make worse by moving one onto the other.
+    local _taken=""
+    if [[ "$is_new_format" == "true" ]] && [[ -e "$dst_dir" ]]; then
+        _taken="$dst_dir"
+    elif [[ "$is_new_format" == "false" ]] && [[ -e "$ticket_file" ]]; then
+        _taken="$ticket_file"
+    fi
+    if [[ -n "$_taken" ]]; then
+        cat >&2 << EOF
+Error: The working location is already taken
+The ticket is in done/, but its place in the working set is not empty, so the
+move would write one over the other:
+  in done/:     $done_ticket
+  in the way:   $_taken
+Look at both and keep the one that has the work in it. Nothing was moved.
+EOF
+        return 1
+    fi
+
+    local current_branch=$(get_current_branch)
+    local ticket_base=$(ticket_base_from_frontmatter "$_fm" "$default_branch")
+    local ticket_branch=$(ticket_branch_name "$done_ticket" "$branch_prefix" "$ticket_name")
+
+    # On the base branch, a ticket in done/ has been merged: the work is in the
+    # history, and moving the file back would not bring the decision back with
+    # it. Follow-up work is a new ticket, which is also what keeps `close`'s
+    # idempotence on the base branch meaning what it says.
+    if [[ "$current_branch" == "$default_branch" ]] || [[ "$current_branch" == "$ticket_base" ]]; then
+        cat >&2 << EOF
+Error: Refusing to reopen on the base branch
+A ticket that reached its base branch is merged, and bringing the file back
+would not bring back the work's history or the decision to take it:
+  ticket:       $done_ticket
+  base_branch:  $ticket_base
+  you are on:   $current_branch
+Open a ticket for the follow-up work instead:
+  $SCRIPT_COMMAND new <slug>
+EOF
+        return 1
+    fi
+
+    # Off the base branch, it has to be the ticket's own branch: the commits
+    # that follow the finalize are what a second close has to judge, and they
+    # only exist there.
+    if [[ "$current_branch" != "$ticket_branch" ]]; then
+        cat >&2 << EOF
+Error: Not on the ticket's branch
+reopen runs on the branch the ticket was finalized from, where the commits that
+came after it are:
+  ticket:       $done_ticket
+  its branch:   $ticket_branch
+  you are on:   $current_branch
+Switch to that branch (or its worktree) and run reopen again:
+  git checkout $ticket_branch
+  $SCRIPT_COMMAND reopen $ticket_name
+EOF
+        return 1
+    fi
+
+    if [[ "$dry_run" == "true" ]]; then
+        echo "Dry-run: all preflight checks passed."
+        echo "  ticket:         $done_ticket"
+        echo "  would move to:  $ticket_file"
+        echo "  closed_at:      would be set to null"
+        echo "  current branch: $current_branch"
+        echo ""
+        echo "No changes were made. Re-run without --dry-run to reopen the ticket."
+        return 0
+    fi
+
+    # Move it back. The pathspec for the commit carries both ends of the move,
+    # so the rename is recorded and nothing else is.
+    local _commit_paths=()
+    if [[ "$is_new_format" == "true" ]]; then
+        run_git_command "git mv \"$done_ticket_dir\" \"$dst_dir\"" || {
+            echo "Error: Failed to move ticket directory out of done/" >&2
+            return 1
+        }
+        _commit_paths=("$done_ticket_dir" "$dst_dir")
+    else
+        run_git_command "git mv \"$done_ticket\" \"$ticket_file\"" || {
+            echo "Error: Failed to move ticket out of done/" >&2
+            return 1
+        }
+        _commit_paths=("$done_ticket" "$ticket_file")
+        if [[ -f "$done_note" ]]; then
+            run_git_command "git mv \"$done_note\" \"$note_file\"" || {
+                echo "Error: Failed to move note file out of done/" >&2
+                return 1
+            }
+            _commit_paths+=("$done_note" "$note_file")
+        fi
+    fi
+
+    # started_at is left alone: the ticket was started, and that is still true.
+    update_yaml_frontmatter_field "$ticket_file" "closed_at" "null" || {
+        echo "Error: Failed to clear the ticket's closed_at field" >&2
+        return 1
+    }
+
+    local _commit_args=""
+    local _p
+    for _p in "${_commit_paths[@]}"; do
+        _commit_args="$_commit_args \"$_p\""
+    done
+    local _no_verify=""
+    [[ "$no_verify" == "true" ]] && _no_verify=" --no-verify"
+    run_git_command "git commit${_no_verify} -m \"[reopen] $current_branch\" --${_commit_args}" || {
+        echo "Error: Failed to commit the reopened ticket" >&2
+        return 1
+    }
+
+    if [[ "$auto_push" == "true" ]] && [[ "$no_push" == "false" ]]; then
+        run_git_command "git push $repository $current_branch" || {
+            echo "Warning: Failed to push to remote repository" >&2
+            echo "The ticket is reopened locally. Push when ready:" >&2
+            echo "  git push $repository $current_branch" >&2
+        }
+    fi
+
+    create_current_ticket_symlinks "." "$tickets_dir" "$ticket_name" || return 1
+    ensure_ticket_tmp_dir "." "$tickets_dir" "$ticket_name"
+
+    echo "Reopened ticket: $ticket_name"
+    echo "Moved back to: $ticket_file"
+    echo "closed_at: null"
+    if [[ "$auto_push" == "false" ]] || [[ "$no_push" == "true" ]]; then
+        echo "Note: Changes not pushed to remote. Use 'git push $repository $current_branch' when ready."
+    fi
+
+    emit_active_ticket_paths "." "$tickets_dir" "$ticket_name"
+}
+
 # Command: version
 # Display version information
 cmd_version() {
@@ -5603,7 +7699,7 @@ automatically.
 
 ## Create New Ticket
 
-1. Create ticket: `./ticket.sh new feature-name` — creates `tickets/<TICKETNAME>/{ticket.md,note.md}`.
+1. Create ticket: `./ticket.sh new feature-name` — creates `tickets/<TICKETNAME>/{ticket.md,note.md}`, plus any files the project declares in `ticket_files`.
 2. Edit ticket content and description in the generated `tickets/<TICKETNAME>/ticket.md`.
 
 ## Start Working on Ticket
@@ -5615,6 +7711,7 @@ automatically.
    - `current-ticket/ticket.md` — the ticket body
    - `current-ticket/note.md` — working notes for this ticket
    - Compat: `current-ticket.md`, `current-note.md`
+   - `start` prints an `Active ticket paths:` block. Read it: any other file this project keeps in the ticket directory (a `progress.md`, say) is listed there as a `file:` line, so there is nothing to guess and nothing to create yourself.
 
 ## Closing Tickets
 
@@ -5626,9 +7723,7 @@ automatically.
    - Get user approval before proceeding.
 2. Complete: `./ticket.sh close`
    - `close` moves the whole `tickets/<TICKETNAME>/` directory to `tickets/done/<TICKETNAME>/` in a single commit that also records `closed_at`.
-   - **When inside a worktree, always add `--keep-worktree`**: `./ticket.sh close --keep-worktree`.
-     Without it, ticket.sh removes the worktree and your shell's cwd becomes dangling, which makes every subsequent Bash tool call fail.
-   - Same rule for cancel: `./ticket.sh cancel --keep-worktree`.
+   - Inside a worktree, `close` keeps it, so your shell's cwd stays valid. Pass `--delete-worktree` only when you are not standing in the worktree. Same for `cancel`.
 EOF
 }
 
@@ -6862,15 +8957,27 @@ main() {
             shift
             cmd_check "$@"
             ;;
+        decision)
+            shift
+            cmd_decision "$@"
+            ;;
         close)
             shift
             cmd_close "$@"
+            ;;
+        reopen)
+            shift
+            cmd_reopen "$@"
             ;;
         cancel)
             shift
             cmd_cancel "$@"
             ;;
         selfupdate)
+            if [[ -f .pdh-install.lock ]]; then
+                echo "ticket.sh is installed by PDH. Use pdh-update to update it." >&2
+                return 1
+            fi
             cmd_selfupdate
             ;;
         version|--version|-v)

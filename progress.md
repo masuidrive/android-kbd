@@ -592,3 +592,5 @@
 [2026/11/17 09:39] 小キーとEnterを共通の十字ポップアップへ統一し、Enter左Tabを実装。412dp相当エミュレーターでTabが次の入力欄へフォーカスを移すことを確認。右端クリップを発見して画面内余白を修正し、最終製品SHA 3580b83でfast checks・Android unit/lint/APK/connected全通過。修正版の表示再観察中。
 [2026/11/17 09:48] 修正版の実IMEを412dp/840dp相当エミュレーターで再観察し、小・通常Enter・変換中Enterの十字候補と端余白を確認。レビューはCritical/Majorなし、AC全件裏取り済み。物理端末での確認と人間のticket close承認を待つ。
 [2026/11/17 09:57] ユーザの公開承認を受けv0.15.39を公開。最終製品SHA 6c0773eの全体試験は初回に既存の絵文字picker画面切替テスト1件が失敗、単独実行と全体再実行は通過（retry-passとして記録）。GitHub Releaseの直接APKを再取得し38,824,030 bytes・SHA-256 40faeba0b891cb003fb344576e65df724417056e58872957d8177f21bbc6cecbでbyte一致。サイトae86550はPages built・公開主要4ファイルbyte一致。公開モックは412pxでEnter左Tab、840pxで小キー十字候補を実操作し、横はみ出し・画像欠落・JS errorなし。物理端末確認とticket closeは未実施。
+[2026/11/29 03:15] pdh-updateを独立ブランチで開始。旧PDH配布物と設定を/private/tmp/pdh-update-backup-20261129-031100/legacy-pdh.tarへ退避し、上流b4f605aの共通方式へ移行した。インストーラーの再検査は変更なし。製品テスト実行中。
+[2026/11/29 03:18] PDH更新の導入後検査は変更なし。軽量チェックとskill link確認は合格。Android全体試験は初回に既存の絵文字UIテストが失敗し、単独再実行と全体再実行では合格したためretry-passとして記録する。

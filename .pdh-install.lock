@@ -1,0 +1,614 @@
+{
+  "files": {
+    ".agents/skills/pdh": {
+      "executable": false,
+      "kind": "link",
+      "sha256": "82caa8abe2776f9edd017fcd4c966b646b86860b69415cbe7dfc87d9ecaee3b4"
+    },
+    ".agents/skills/pdh-update": {
+      "executable": false,
+      "kind": "link",
+      "sha256": "03891bbacfd26528edd3246f51e8b527f4f981229a1a063855e1b67fcec8a6f0"
+    },
+    ".claude/skills/pdh": {
+      "executable": false,
+      "kind": "link",
+      "sha256": "82caa8abe2776f9edd017fcd4c966b646b86860b69415cbe7dfc87d9ecaee3b4"
+    },
+    ".claude/skills/pdh-update": {
+      "executable": false,
+      "kind": "link",
+      "sha256": "03891bbacfd26528edd3246f51e8b527f4f981229a1a063855e1b67fcec8a6f0"
+    },
+    "current_ticket": {
+      "executable": false,
+      "kind": "link",
+      "sha256": "6c00e943cc8a76e3bed69cd21fc57f8d8fd2399002449b8b6456a8c2fad14e68"
+    },
+    "pdh-flow.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "8fe7c1e6d69bf2a66cafa44c1c14e01bac6736e0e4dc0194fb7d1942cf95f984"
+    },
+    "pdh/.github/workflows/test-all.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "d65ddb58746e03c7e44ae20456b79484d257522dcd1731f7cb01f81169a4c18e"
+    },
+    "pdh/.gitignore": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "0b00132200b48e7867dd4e7eaa3a40761ced3abedd97ccf9550f731587a082f2"
+    },
+    "pdh/AGENTS.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "6dbb50d3725ffb0c8c99bb3f59a305d11cd3ceace673ee427d9598cc033363d7"
+    },
+    "pdh/CLAUDE.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "336cc4fbf19beaada7ccf9986414fa91851a8d7a07dfb3ccbe800a69eed0ab49"
+    },
+    "pdh/INSTALL.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "e6c2d60e0cff9a9be1c31f48f732e663bc12dceb2de5c5b7d6727db177eab276"
+    },
+    "pdh/README.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "a5df2e1cb685efcbb00fff650110af7bdbb8fc128c7811fc8f6cf3bda03d5ea2"
+    },
+    "pdh/USAGE.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "6dd066e64bec4f22a2076503eac925d4d89b522e02b4afbed91abe09b203c125"
+    },
+    "pdh/checks/check-headers.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "8d007069857f34194b12629979df294ca4185ce9b97728e2b8e0aba4987b6fd3"
+    },
+    "pdh/checks/ticket-name.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "99e9097956c5983dec9b994c639a6fdfe2fe6f5debc669fa07f9d908f9db7329"
+    },
+    "pdh/checks/verify-checklist.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "572c81a93689b33f89b53aef7f0c062c1f4160fe0967e83cd710cd15207e80a7"
+    },
+    "pdh/checks/verify-coverage.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "6dc0b3daa31edf67a94dc42b584f5edbfeca7890a9c11b0b05f8c34f9120ee4d"
+    },
+    "pdh/claude/INSTALL.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "6c873ef10b4fcfc9276f8f820d32b2e939e702cee7c1dcd344d4a26891149316"
+    },
+    "pdh/codex/INSTALL.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "44e744b9e331b5e103fe2004d95f389a339c690a121c04ed9f8a39b8622dfe34"
+    },
+    "pdh/github-bot/.devcontainer/Dockerfile": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "d59036e444a2acffed7bb6b8776fe2f150293ec43c2e32f2cecea6b0a784e3c5"
+    },
+    "pdh/github-bot/.devcontainer/devcontainer.json": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "69e285543e50b12e0139b23e28957794ab6983ee09890a548f04d963046ea560"
+    },
+    "pdh/github-bot/.devcontainer/docker-compose.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "f314351acc83a1f32daff87b469bace560cb0855ba34c4d77bf0cb2317d0df24"
+    },
+    "pdh/github-bot/.github/coding-bot/_ci-autofix.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "884873116ee9db533278cfcaeeed1ca45c4f883214728dbf766e82695b766764"
+    },
+    "pdh/github-bot/.github/coding-bot/_instruction.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "f37307bc399e1e40e125eaa088c896572c0eda683c81068ea55a79ccc5b938ad"
+    },
+    "pdh/github-bot/.github/coding-bot/_issue.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "11e2298b1bf28bc18b67d156072cc776190dedc2f7452a1bb0b1e587e0c107cb"
+    },
+    "pdh/github-bot/.github/coding-bot/_pr.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "c14816479eb9d2500eef00483a51b2859014cb6551814ee53d83695343062683"
+    },
+    "pdh/github-bot/.github/coding-bot/ci-autofix-decision.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "351398c11af3d74019b58e2cd94e4b2c1714363712dc8889f3730859030baf47"
+    },
+    "pdh/github-bot/.github/coding-bot/ci-autofix-result.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "cb431d88d86897946bc2c158c0329e256f60e6247f257ae2db1aebbd8807c626"
+    },
+    "pdh/github-bot/.github/coding-bot/codex-auth-issue.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "82979327192a36f8ce8086ae0b67a30d663fc7eb015cc3eed94d5eaffe120ac0"
+    },
+    "pdh/github-bot/.github/coding-bot/codex-auth.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "4ff9a1cacb55b4f544fe962105c8c36847c5909af5c93b1f8ce81f26ca96b245"
+    },
+    "pdh/github-bot/.github/coding-bot/codex-login-state.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "e0c2caa074f17dae59bc729bf5a914639bf5c0b244f7b3455709dfee26e3297a"
+    },
+    "pdh/github-bot/.github/coding-bot/codex-refresh.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "65c488bb9e2034faa0a5e659071279f5224fd735b997c0001cf3f0d5ec616493"
+    },
+    "pdh/github-bot/.github/coding-bot/codex-refresh.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "c81b85d2777014ccb4b0604513e925d5648af2bfb1c40b931833c407459f2d4c"
+    },
+    "pdh/github-bot/.github/coding-bot/codex-requirements.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "b188aeeb1d5d4cd3b8c5b869857426433a867833a54430a3bde5be049a381be3"
+    },
+    "pdh/github-bot/.github/coding-bot/engines/_claude.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "dc703ab15e5bd90f2808e2b6aab31fefee30d4f04965a61de4b6b5c80212340e"
+    },
+    "pdh/github-bot/.github/coding-bot/engines/_codex.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "f5e0971a28306e73d11fe738ee222ea2f2c1ba8ae182a29215193725f76020d5"
+    },
+    "pdh/github-bot/.github/coding-bot/engines/_stub.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "13ec829155ef1d3699bad321a7371ecd4d9ffd446dec4abd88cdf22c25fb2dee"
+    },
+    "pdh/github-bot/.github/coding-bot/enter-branch-worktree.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "41ed49c02a5028acb0fcc82b633ca53add9761b47eb4aecc6e37960b009e72d3"
+    },
+    "pdh/github-bot/.github/coding-bot/issue-body-check.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "4cc991aefb2aaad49e8c5bc82fab3819c9e32dbb5c94b77464bd6faf2047813c"
+    },
+    "pdh/github-bot/.github/coding-bot/notify-devbot.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "d499186b8d8c5b7076913332d48e94a25d98be9f06212f4d73b84f9b46279456"
+    },
+    "pdh/github-bot/.github/coding-bot/pr-instruction-scope.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "39ffab0e3d135af3d27d8c755665a4362b74b5b3f25c80e2227de404e5e1f708"
+    },
+    "pdh/github-bot/.github/coding-bot/run-action.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "54432d37c747b2c67eef5ccccbb83e7cbfba83e1bec6cdf266300ce63d29bb47"
+    },
+    "pdh/github-bot/.github/coding-bot/run-in-container.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "28e7f36a05df8bd32b1ff4cd385af41f988647cf7bc6136a4193d4003652cf6c"
+    },
+    "pdh/github-bot/.github/coding-bot/siwc-browser-login.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "575161a740d872f1b02844e42643789fe4c0e28634d5e101e0e392e82b7119b6"
+    },
+    "pdh/github-bot/.github/coding-bot/siwc-config.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "edd40dac1a84272b858ae358c9174881293f9779b47275b7dedec85aff905db8"
+    },
+    "pdh/github-bot/.github/coding-bot/siwc-login.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "7265ec59304496b80f684dab3919b69cbd1b049c7cb22e75d12a0462fb8df5cb"
+    },
+    "pdh/github-bot/.github/coding-bot/siwc-poll.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "18cbb2118fcdde83487b4604f5859b43d478a5cfb3991ac4c7845be3aaec45a0"
+    },
+    "pdh/github-bot/.github/coding-bot/siwc-token.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "86a5a164ddfa0bcb8fbea2404f1a0e4cd36f86ac1f30c396d0e3b022fc1d461d"
+    },
+    "pdh/github-bot/.github/coding-bot/system-claude.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "5da8b8ac2d7baea650f2c06073abc3728b939a47155e851369b4c7097d2d980d"
+    },
+    "pdh/github-bot/.github/coding-bot/system-codex.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "7f94e76227257cc0a3f3389a03e18194e8f583bc730abb75132e7a28f9924a2b"
+    },
+    "pdh/github-bot/.github/coding-bot/system.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "fbd9395e0b5ecf34f6192ce93cbadfdfe89efc5fe68ba4fcdf2c2ca90fcf978b"
+    },
+    "pdh/github-bot/.github/coding-bot/trigger-source.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "168df12b3348489dae54abf504e91604c5a536bc1129d3c45c3fb6b646e0611c"
+    },
+    "pdh/github-bot/.github/coding-bot/update-tools.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "92115f4af3261981dc6560ea41ed4eb072aecb2a6e36cc16a3338591c1461907"
+    },
+    "pdh/github-bot/.github/workflows/coding-bot-ci-autofix.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "89569094bf6dfc7fefb911fed4fc17861776a9663cf6ca68cf6b2937b319e56a"
+    },
+    "pdh/github-bot/.github/workflows/coding-bot-codex-auth.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "a95bff9e353caa538dc949a8522394c5138701c31c79adf588b3661c9ee8026f"
+    },
+    "pdh/github-bot/.github/workflows/coding-bot-codex-siwc-login.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "0e94364bbd8188b85998d68907fc113a9a940564fc4a1e8f1d6a5453b5eefb8c"
+    },
+    "pdh/github-bot/.github/workflows/coding-bot-finalize.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "888037fbba5088d0deea2abab622f4a031fc67f31fad9b84e88d00f736091b09"
+    },
+    "pdh/github-bot/.github/workflows/coding-bot-issue-body.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "8e835455e9ebfe98d7e95f844b93ea7b67e850cf5a1a12db35ca0c9a0d0629a5"
+    },
+    "pdh/github-bot/.github/workflows/coding-bot.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "1b03f4a991274128166fb96d312078c8f472e5a068097491fe0a8709b011640b"
+    },
+    "pdh/github-bot/.github/workflows/devcontainer-prebuild.yml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "5d1642c4e52319e50a847c6c8aaa7ec80f82916ddaea27ee7676bb28183e08a8"
+    },
+    "pdh/github-bot/.ticket-config.snippet.yaml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "d5b08202cc4a400dc0dba6ca994a49e832cc9ddbc386cb15be6aa34674cee22c"
+    },
+    "pdh/github-bot/INSTALL.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "63165bd898f897893aa09da1e3b1718d04e32aab000fd112466d45a25d35e048"
+    },
+    "pdh/github-bot/ROBOT.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "15bf44608dbd22d305bd6611451e4a89c30a0210857fb0d2b5b4ca073058add3"
+    },
+    "pdh/github-bot/_github-issue.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "245f77d895b30c6fbb8e25c74ff23035fa6c5b6d3c3b0dbc10ae2311d5a2e63a"
+    },
+    "pdh/github-bot/_pdh.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "26636b36dc2aae2962e25256da7a79c939d3e29607444970683aca5626ca0850"
+    },
+    "pdh/github-bot/pdh-gh-pull/SKILL.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "82527544768a697169b5c0963db153be3d8ef69b81eec7125c9ebb7db54abfb5"
+    },
+    "pdh/github-bot/pdh-hooks.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "7e49b7cf16db0870cac7e5f31f96ab9e4f1cf653722ff9a07fc5f010e1a2cab6"
+    },
+    "pdh/install.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "7258a9328ee418e9aff342265486c24e07fc9d31497beb8b6fa2b6daa23b5c92"
+    },
+    "pdh/integration/.ticket-config.yaml": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "4a58fecc78523bfd88773757974db351d35ec49e4d1c6784468e8ec268a34fdd"
+    },
+    "pdh/integration/pdh-flow.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "8fe7c1e6d69bf2a66cafa44c1c14e01bac6736e0e4dc0194fb7d1942cf95f984"
+    },
+    "pdh/integration/ticket.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "d40e85f44b0107276d9bb3d203d6e3d4a91fb575a849492aa4375aad4c152c07"
+    },
+    "pdh/migration.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "570e1fc8b39df3312505156260bc3d0b9515d2c3e4b9babf749830260189af04"
+    },
+    "pdh/pdh-header.png": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "27c0bd4b8a1a7ff5f8e0c648b57f045ccd22caaa95af7efb842651156042b45b"
+    },
+    "pdh/product-brief.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "116397aca1cc7abfa2fb1bacfbe0fe653ebc1b5e85b6034fd418df1bfa76d4ac"
+    },
+    "pdh/scripts/README.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "7daed3cda1d90ebd4327b856050bdad451a71ddf52be7ab8258c1297e9426465"
+    },
+    "pdh/scripts/check_ticket_name.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "d469a48e3dd6cf3e953af85dbc880ab810653166f2ad10326dd979258087ad12"
+    },
+    "pdh/scripts/pdh-prose.txt": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "dfd4d9208015705b39e48b6670dd6ca794cacf4f11cd69e507edf72e490c1760"
+    },
+    "pdh/scripts/pdh-session-context.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "da1888fb8dc30de62c6af6609c66532c23726f7108aa10858e5166c8cfa0a707"
+    },
+    "pdh/scripts/pdh-ticket-ready.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "f39320eda837ccccc1dac8135193363cc2abd2a3df92107816c170cbc06c723d"
+    },
+    "pdh/scripts/pdh.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "8e4c2cd2bb4f6c351c2512a9a36fc7bf085cc67139de5963c67d6f1f55ef8106"
+    },
+    "pdh/scripts/pdh_coverage.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "0d6c8de1a0369a09afe9280d50a6fef30bc7b70ebe0472b3bdebff1e951e3cc7"
+    },
+    "pdh/scripts/pdh_decision.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "7daa4ed74f3c3fb814798881252d703945fbcf906db47cb496f2842ecae0d134"
+    },
+    "pdh/scripts/pdh_judge_api.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "5fe9afd8ae89ac7cef5b3a50d4dc4efd2cee13a20188e42abd66c2f99e75da05"
+    },
+    "pdh/scripts/pdh_judge_claude.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "fc69a1ab52a114f43d4b39e1f0dd122d747f0e023be17b163e92f208c920559c"
+    },
+    "pdh/scripts/pdh_judge_codex.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "3337d0985bf01612edc898a4c3bbfbe53848a98402fc360e2bfbfff525ed521e"
+    },
+    "pdh/scripts/test-ticket-local.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "defee73249e01b8fbc76bd6704aad22d198d69002282969dec06b1ad927e3110"
+    },
+    "pdh/skills/pdh-update/SKILL.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "befbbd76c7d15b42cd5e0d6891bbf9d7f69fbb613163a8a5d0b566fcad85b9ef"
+    },
+    "pdh/skills/pdh/SKILL.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "52d88ee3892a543a7913eced8df800035cf87e9aa403aaeab23e10681d7664f0"
+    },
+    "pdh/skills/pdh/references/implementation.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "922bc330effd3291c61bb70316b6b064f27dafa30e7a9c3df9adaa02229fe035"
+    },
+    "pdh/skills/pdh/references/methods.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "5a54fe89537d96c3b877f27f4a2857e9a124ea6c5d2c5e704db336e31b5bcd54"
+    },
+    "pdh/tests/gate/test_pdh.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "2ac1240a23e49e5637be5e7c57449079f491232e9e01a5d3d97a9e9e19a5da3a"
+    },
+    "pdh/tests/gate/test_pdh_coverage.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "e3d7d76db206021424adc0600d00fa1e1a300ac6c39c1f9c534c036a1d602ab7"
+    },
+    "pdh/tests/gate/test_pdh_decision.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "09f7258420e477670585156773b611eaa523a62941d9bfe75ef2dae53cd45a0d"
+    },
+    "pdh/tests/gate/test_pdh_judge_api.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "220183aa3cf46446cfbf7cca8680f75b94d37c1d0c6052ffbc9d99ccbb098986"
+    },
+    "pdh/tests/gate/test_pdh_judge_claude.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "d8f5b217f976ca67b3935774a749ecb32127e5f63a9abef77142a0efcbbd73db"
+    },
+    "pdh/tests/gate/test_pdh_judge_codex.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "cdc9d0700aae3721203ad4ce2cacd58db83f137b04492f7ed0059f1a05d912ea"
+    },
+    "pdh/tests/gate/test_pdh_ticket.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "db552fed208fe02f07ecc69904c9c0bd490fa22bcf2d33ba55df30a8c909027e"
+    },
+    "pdh/tests/scripts/coding_bot_branch_worktree_test.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "4da3fabc437dd11fadc634d29c9859e857f8bd54d6bb5bd3657b67a4f0aba8c9"
+    },
+    "pdh/tests/scripts/coding_bot_codex_refresh_test.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "d35ad22b902c299e74895840529271fb60c5875005f033d7dbc8587a04f14ebb"
+    },
+    "pdh/tests/scripts/coding_bot_codex_refresh_test.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "f1e2e4195a97b54c552e8d6df23b7ee2bc2a0673d1fb55bceec77f7cae700cbf"
+    },
+    "pdh/tests/scripts/coding_bot_pdh_status_test.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "cee1987aa034bc0f0f550faad1b447658219a40d539a8cce42a71cb227ffe76c"
+    },
+    "pdh/tests/scripts/coding_bot_prepush_check_test.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "c0a02f62bf2db670591892b5d6125175c86ceed4614430abd64752fe2b03e6cf"
+    },
+    "pdh/tests/scripts/pdh_hooks_awaiting_test.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "512204767200d2fc119e7a6b110ac43503a1943b05206c83e8e3a0dbbce2c5ad"
+    },
+    "pdh/tests/scripts/pdh_hooks_ticket_lookup_test.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "9a39d5fb34ea6d8314b74c66b87a77245cf2ca996b7a73f3f928e5dcef118f2e"
+    },
+    "pdh/tests/test_entry_migration.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "ca0d2a94394bb8acdd08063a4fc6102ec50896511626e85634c9f3359122286b"
+    },
+    "pdh/tests/test_install_minimal.py": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "1fd1533807f2cc4be070afdc026297647f5a760f1e650e2025aeb97ab0f2fb0b"
+    },
+    "pdh/tools/check-github-bot.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "1ad560aeee5f7b2742fee8f095043d79aa716b573b26da8363b69d7e871413a6"
+    },
+    "pdh/tools/check-links.py": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "06a561880aa00b73c611c049d72a7ddd69b23325a85c4fa9f56076d6ae1b4826"
+    },
+    "pdh/tools/checks/README.md": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "20d73ef7b97a1aba72377f414f1c4493e9a45808fbe0089003803c7207e7a957"
+    },
+    "pdh/tools/checks/no-merge-conflict-markers.check": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "c063da77c05047b81165183a94aa7ff965ad9646e1dcd730a300d774f0d7abb6"
+    },
+    "pdh/tools/checks/no-node-p-capture.check": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "aa384a7595191c4ee098fc4cfe7c5fa2beadae8f4df5f7d6917769ea98195f9a"
+    },
+    "pdh/tools/checks/no-unbraced-var-before-multibyte.check": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "a8057f4a055c86e56120101d053dda93d756edb58bad3bc08721946ced48fdd5"
+    },
+    "pdh/tools/fast-checks.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "5125bd44dfc7ceee4fff26a44e769649e3122da4190ba61926f80d8957d37f01"
+    },
+    "pdh/tools/smoke-github-bot.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "dc060f9ca74a1b6125684206992641472f809c89bafda83c4f0ec12a9bd3e492"
+    },
+    "pdh/tools/test-all.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "59e6d3b4c7d8bbe2f803d0dc898cb5212352ec8994447bcc7df6a03b5082d599"
+    },
+    "pdh/tools/test-bot-attachments.sh": {
+      "executable": false,
+      "kind": "file",
+      "sha256": "63de4214b28941b63e5a2bfbaeb8ffc8d8dfcb25db7566d2f51191f512a38ae9"
+    },
+    "pdh/tools/test-distributed-scripts.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "f665854392fb3caddc1b6ea1774baf674908d481b298430d72e4482be4d67216"
+    },
+    "pdh/tools/test-pdh-hooks-awaiting.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "4ecd283445048eb492f716c1b63a279871ebc5caadb2e297ed0dc31d14eef251"
+    },
+    "pdh/tools/test-shared-gate.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "0bfc4e1609f495eeaae4c959ca77d041822f3f9edf8af56097a6b9e7355e920f"
+    },
+    "ticket.sh": {
+      "executable": true,
+      "kind": "file",
+      "sha256": "d40e85f44b0107276d9bb3d203d6e3d4a91fb575a849492aa4375aad4c152c07"
+    }
+  },
+  "release": "b4f605a167b7222181f5131df6861399545e9d0a",
+  "ticket_config": {
+    "default_content": "bbc3eec086e3d9e8a891c916d425051caa6a8006d590e6e4d0f7e8b812716fd6",
+    "pre_close_command": "05f3604867069b92565aed284ba0ff68251cd396ebeb8dc69b013b118390f0e6",
+    "ticket_files": "0c2c61daa7846055ebfbdaa3898f9647ac0ea2aa6f9eff84ab550e331729ed55",
+    "ticket_files:checklist.md": "4fd71f78036362c472b9ae49a3cf6249b87d3612598963992e63ab958084e6d8",
+    "ticket_files:scope.md": "fe2e7cc60032c66dbae17aa3c9a0546012df73eff4c637d995e6e98aa086d97d",
+    "ticket_files:tests/coverage.tsv": "28f4d153aa386d83c0310e46253f0945a071c279e5d821d4eb695dd96ec03ad9"
+  },
+  "version": 1
+}

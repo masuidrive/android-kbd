@@ -14,9 +14,9 @@
 #   scripts/test-all.sh --parallel # parallel execution
 #
 # PDH integration:
-# - PDH-implement: Engineers run individual test commands for fast feedback
-# - PDH-verify: Run this script to confirm all suites pass
-# - Referenced in AGENTS.md and pdh-dev SKILL.md
+# - During implementation: run focused checks for fast feedback
+# - Before delivery: run this script to confirm all suites pass
+# - Referenced in AGENTS.md and pdh/skills/pdh/SKILL.md
 #
 # Customize the `run` calls below for your project's test suites.
 # Each `run "label" command args...` entry defines one suite.
@@ -103,6 +103,7 @@ fi
 # Deterministic fast-check registry. Cheap and language-agnostic, so it is enabled
 # by default as the first stage; everything below is a commented-out example.
 run "fast-checks" bash scripts/fast-checks.sh
+run "pdh skill links" bash scripts/check-pdh-links.sh
 if $CONNECTED; then
   # Both Gradle invocations would mutate the same app/build intermediates in
   # parallel mode. Run the Android tasks in one invocation so the installed APK
