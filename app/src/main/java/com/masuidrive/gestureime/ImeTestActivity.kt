@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.view.ViewCompat
 
 class ImeTestActivity : AppCompatActivity() {
@@ -172,7 +173,7 @@ class ImeTestActivity : AppCompatActivity() {
 }
 
 /** Test editor that advertises PNG support and reports the received image size. */
-private class DrawingImageTestField(context: android.content.Context) : EditText(context) {
+private class DrawingImageTestField(context: android.content.Context) : AppCompatEditText(context) {
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
         val base = super.onCreateInputConnection(outAttrs) ?: return null
         outAttrs.contentMimeTypes = arrayOf("image/png")
