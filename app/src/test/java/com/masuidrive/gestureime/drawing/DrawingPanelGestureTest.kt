@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.View
-import android.widget.FrameLayout
+import android.widget.LinearLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +19,33 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DrawingPanelGestureTest {
+    @Test fun footerCanUndoAndClearTheCurrentPage() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.filesDir.resolve("drawings-v1.json").delete()
+        val panel = DrawingPanelView(activity)
+        activity.setContentView(panel)
+        panel.measure(exact(400), exact(500))
+        panel.layout(0, 0, 400, 500)
+        val canvas = panel.getChildAt(1)
+        val footer = panel.getChildAt(3) as LinearLayout
+
+        fun draw() {
+            canvas.dispatchTouchEvent(single(MotionEvent.ACTION_DOWN, 150f, 180f, 0))
+            canvas.dispatchTouchEvent(single(MotionEvent.ACTION_UP, 250f, 200f, 30))
+        }
+        fun count() = DrawingRepository(activity).pages.first().strokes.size
+
+        draw()
+        assertEquals(1, count())
+        footer.getChildAt(1).performClick() // Undo the stroke.
+        assertEquals(0, count())
+        draw()
+        footer.getChildAt(2).performClick() // Clear the page.
+        assertEquals(0, count())
+        footer.getChildAt(1).performClick() // Undo the clear operation.
+        assertEquals(1, count())
+    }
+
     @Test fun attachedCanvasDrawsWithOnePointerAndPinchesWithTwo() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.filesDir.resolve("drawings-v1.json").delete()
