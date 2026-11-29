@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.HorizontalScrollView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,6 +20,27 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DrawingPanelGestureTest {
+    @Test fun longPressEraserKeepsColorChoicesInsideTheKeyboard() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        activity.filesDir.resolve("drawings-v1.json").delete()
+        val panel = DrawingPanelView(activity)
+        activity.setContentView(panel)
+        panel.measure(exact(400), exact(500))
+        panel.layout(0, 0, 400, 500)
+        val row = (panel.getChildAt(2) as HorizontalScrollView).getChildAt(0) as LinearLayout
+        assertTrue(row.getChildAt(7).performLongClick())
+        assertEquals(8, row.childCount) // All colors plus the seven color choices.
+        row.getChildAt(2).performClick() // Red.
+        assertEquals("消しゴム。長押しで色を選択", row.getChildAt(7).contentDescription)
+
+        val canvas = panel.getChildAt(1)
+        canvas.dispatchTouchEvent(single(MotionEvent.ACTION_DOWN, 150f, 180f, 0))
+        canvas.dispatchTouchEvent(single(MotionEvent.ACTION_UP, 250f, 200f, 30))
+        val stroke = DrawingRepository(activity).pages.first().strokes.single()
+        assertTrue(stroke.eraser)
+        assertEquals(1, stroke.color)
+    }
+
     @Test fun footerCanUndoAndClearTheCurrentPage() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         activity.filesDir.resolve("drawings-v1.json").delete()

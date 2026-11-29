@@ -15,7 +15,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.FrameLayout
 import com.masuidrive.gestureime.R
@@ -27,6 +26,7 @@ class DrawingPanelView(context: Context) : LinearLayout(context) {
     private var selectedColor = 0
     private var eraseColor: Int? = null
     private var erasing = false
+    private var choosingEraserColor = false
     private val undo = ArrayDeque<List<DrawingStroke>>()
     private val historyRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private val toolRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -83,6 +83,11 @@ class DrawingPanelView(context: Context) : LinearLayout(context) {
                 setOnClickListener { page = item; undo.clear(); refresh() }
             }, LayoutParams(dp(58), dp(44)).apply { marginStart = dp(5) })
         }
+        if (choosingEraserColor) {
+            showEraserColors()
+            canvasView.invalidateBitmap()
+            return
+        }
         toolRow.removeAllViews()
         DrawingPalette.colors.forEachIndexed { index, color ->
             toolRow.addView(button("●", "ペン ${index + 1}") {
@@ -93,19 +98,24 @@ class DrawingPanelView(context: Context) : LinearLayout(context) {
             erasing = true; eraseColor = null; refreshTools()
         }
         eraser.setOnLongClickListener {
-            PopupMenu(context, eraser).apply {
-                menu.add("すべての色").setOnMenuItemClickListener { erasing = true; eraseColor = null; refreshTools(); true }
-                listOf("黒", "赤", "オレンジ", "黄", "緑", "青", "紫").forEachIndexed { color, name ->
-                    menu.add(name).setOnMenuItemClickListener {
-                        erasing = true; eraseColor = color; refreshTools(); true
-                    }
-                }
-                show()
-            }
+            choosingEraserColor = true
+            showEraserColors()
             true
         }
         toolRow.addView(eraser)
         canvasView.invalidateBitmap()
+    }
+
+    private fun showEraserColors() {
+        toolRow.removeAllViews()
+        toolRow.addView(button("全", "すべての色を消す") {
+            erasing = true; eraseColor = null; choosingEraserColor = false; refresh()
+        })
+        listOf("黒", "赤", "オレンジ", "黄", "緑", "青", "紫").forEachIndexed { color, name ->
+            toolRow.addView(button("●", "${name}だけ消す") {
+                erasing = true; eraseColor = color; choosingEraserColor = false; refresh()
+            }.apply { setTextColor(DrawingPalette.colors[color]) })
+        }
     }
 
     private fun refreshTools() {

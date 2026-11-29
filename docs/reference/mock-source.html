@@ -103,9 +103,6 @@
   #ios-keyboard-demo .drawing-canvas-wrap { flex:1 1 auto; min-height:0; display:flex; justify-content:center; align-items:center; overflow:hidden; }
   #ios-keyboard-demo .drawing-canvas { height:100%; width:auto; max-width:calc(100% - 12px); aspect-ratio:5/2; background:white; touch-action:none; }
   #ios-keyboard-demo .drawing-footer button:last-child { margin-left:auto; padding:0 12px; }
-  #ios-keyboard-demo .drawing-color-menu { position:absolute; top:35px; right:5px; z-index:8; display:flex; gap:5px; padding:6px; border-radius:7px; background:var(--ik-special); }
-  #ios-keyboard-demo .drawing-color-menu[hidden] { display:none; }
-  #ios-keyboard-demo .drawing-color-menu button { width:28px; height:28px; min-width:28px; border-radius:50%; }
   #ios-keyboard-demo .key-row { display:flex; justify-content:center; height:45px; margin-bottom:10px; gap:0; }
   #ios-keyboard-demo .key { display:flex; position:relative; justify-content:center; align-items:center; flex:1; min-width:0; height:100%; background:none; border:0; padding:0 3px; font-size:25px; font-weight:400; touch-action:none; }
   #ios-keyboard-demo .key-face { display:flex; flex-direction:column; align-items:center; justify-content:center; background:var(--ik-key); border-radius:5px; box-shadow:0 1px 0 light-dark(#898c94,#141416); width:100%; height:100%; pointer-events:none; }
@@ -685,11 +682,11 @@
     const eraser=drawingButton('⌫','eraser','消しゴム。長押しで色を選択');eraser.setAttribute('aria-pressed',String(drawingState.erasing));tools.append(eraser);
     const wrap=document.createElement('div');wrap.className='drawing-canvas-wrap';const canvas=drawPage(currentDrawing());canvas.className='drawing-canvas';canvas.style.transform='scale('+drawingState.zoom+')';wrap.append(canvas);
     const footer=document.createElement('div');footer.className='drawing-footer';footer.append(drawingButton('‹','back','文字入力に戻る'),drawingButton('↶','undo','元に戻す'),drawingButton('×','clear','現在の絵を全消去'),drawingButton('貼り付け','paste','画像を貼り付け'));keys.append(wrap,tools,footer);
-    const menu=document.createElement('div');menu.className='drawing-color-menu';menu.hidden=true;menu.append(drawingButton('全','erasecolor:-1','すべての色'));
-    drawingColors.forEach((color,index)=>{const button=drawingButton('●','erasecolor:'+index,'色 '+(index+1)+'だけ消す');button.style.color=color;menu.append(button);});keys.append(menu);
-    let longPress=null;eraser.addEventListener('pointerdown',()=>{longPress=setTimeout(()=>{menu.hidden=false;longPress=null;},500);});
+    function showEraserColors(){tools.replaceChildren(drawingButton('全','erasecolor:-1','すべての色'));
+      drawingColors.forEach((color,index)=>{const button=drawingButton('●','erasecolor:'+index,'色 '+(index+1)+'だけ消す');button.style.color=color;tools.append(button);});}
+    let longPress=null;eraser.addEventListener('pointerdown',()=>{longPress=setTimeout(()=>{showEraserColors();longPress=null;},500);});
     ['pointerup','pointercancel','pointerleave'].forEach(name=>eraser.addEventListener(name,()=>{if(longPress){clearTimeout(longPress);longPress=null;}}));
-    eraser.addEventListener('contextmenu',event=>{event.preventDefault();menu.hidden=false;});
+    eraser.addEventListener('contextmenu',event=>{event.preventDefault();showEraserColors();});
     function point(event){const bounds=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(event.clientX-bounds.left)/bounds.width)),Math.max(0,Math.min(1,(event.clientY-bounds.top)/bounds.height))];}
     canvas.addEventListener('pointerdown',event=>{event.preventDefault();canvas.setPointerCapture(event.pointerId);drawingState.pointers.set(event.pointerId,[event.clientX,event.clientY]);if(drawingState.pointers.size===1)drawingState.stroke={color:drawingState.erasing?(drawingState.eraseColor??-1):drawingState.color,erase:drawingState.erasing,points:[point(event)]};else drawingState.stroke=null;});
     canvas.addEventListener('pointermove',event=>{if(!drawingState.pointers.has(event.pointerId))return;const before=[...drawingState.pointers.values()];drawingState.pointers.set(event.pointerId,[event.clientX,event.clientY]);if(drawingState.pointers.size===2){const after=[...drawingState.pointers.values()];const dist=values=>Math.hypot(values[0][0]-values[1][0],values[0][1]-values[1][1]);drawingState.zoom=Math.max(1,Math.min(4,drawingState.zoom*dist(after)/Math.max(1,dist(before))));canvas.style.transform='scale('+drawingState.zoom+')';drawingState.stroke=null;return;}if(drawingState.stroke){drawingState.stroke.points.push(point(event));const updated=drawPage({...currentDrawing(),strokes:[...currentDrawing().strokes,drawingState.stroke]});canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);canvas.getContext('2d').drawImage(updated,0,0);}});
@@ -1488,10 +1485,7 @@
       else if(command==='back'){drawingState.active=false;render();}
       else if(command==='undo')drawingUndo();
       else if(command==='clear')drawingEdit([]);
-      else if(command==='eraser'){
-        if(!keys.querySelector('.drawing-color-menu')?.hidden)return;
-        drawingState.erasing=true;drawingState.eraseColor=null;render();
-      }
+      else if(command==='eraser'){drawingState.erasing=true;drawingState.eraseColor=null;render();}
       else if(command==='paste')announce('ブラウザの入力欄は画像に対応していません。絵は保持します');
       else if(command.startsWith('color:')){drawingState.erasing=false;drawingState.color=Number(command.split(':')[1]);render();}
       else if(command.startsWith('erasecolor:')){drawingState.erasing=true;drawingState.eraseColor=Number(command.split(':')[1]);render();}

@@ -82,4 +82,4 @@ Based on https://github.com/masuidrive/pdh/blob/15e6289/codex/templates/technica
 
 ## お絵描きレイヤー
 
-`CandidateStripView` の個人情報アクションの右に描画アクションを置く。`ImeService` は描画中も `KeyboardView` の intrinsic 高さを維持し、同じ固定高の `DrawingPanelView` を重ねる。private editor ではアクションとパネルを表示しない。`DrawingRepository` は最大10ページの線操作をアプリ専用ファイルに原子的に保存し、選択だけでは順序を変えず編集時に先頭へ移す。各線は正規化座標、色番号、消しゴム対象を保持し、色ごとのビットマップへ再描画して合成する。貼り付け時だけPNG化し、`FileProvider` の狭いcache-path URIを `InputConnection.commitContent` へ渡す。入力先が `image/png` を宣言しない、または拒否した場合は失敗として表示し、ページを保持する。
+`CandidateStripView` の個人情報アクションの右に描画アクションを置く。`ImeService` は描画中も `KeyboardView` の intrinsic 高さを維持し、同じ固定高の `DrawingPanelView` を重ねる。private editor ではアクションとパネルを表示しない。`DrawingRepository` は最大10ページの線操作をアプリ専用ファイルに原子的に保存し、選択だけでは順序を変えず編集時に先頭へ移す。各線は正規化座標、色番号、消しゴム対象を保持し、不透明度約88%で色ごとのビットマップへ再描画して固定順で合成する。消しゴムの長押しではIME外のポップアップを使わず、同じ操作行に全色・色別の選択肢を表示する。貼り付け時だけPNG化し、`FileProvider` の狭いcache-path URIを `InputConnection.commitContent` へ渡す。入力先が `image/png` を宣言しない、または拒否した場合は失敗として表示し、ページを保持する。
