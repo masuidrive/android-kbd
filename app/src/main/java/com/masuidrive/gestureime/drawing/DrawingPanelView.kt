@@ -309,9 +309,12 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
             canvas.drawRect(RectF(mini.left + mini.width() * visible.left, mini.top + mini.height() * visible.top, mini.left + mini.width() * visible.right, mini.top + mini.height() * visible.bottom), Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat(); color = 0xff4c4c50.toInt() })
         }
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN && !documentBounds().contains(event.x, event.y)) return false
             scaleDetector.onTouchEvent(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { touching = true; drawing = true; current.clear(); current += point(event); invalidate(); return true }
+                MotionEvent.ACTION_DOWN -> {
+                    touching = true; drawing = true; current.clear(); current += point(event); invalidate(); return true
+                }
                 MotionEvent.ACTION_POINTER_DOWN -> { touching = true; drawing = false; current.clear(); focusX = averageX(event); focusY = averageY(event); invalidate(); return true }
                 MotionEvent.ACTION_MOVE -> {
                     if (event.pointerCount > 1) { val x = averageX(event); val y = averageY(event); panX += x - focusX; panY += y - focusY; focusX = x; focusY = y; clampPan(); invalidate(); return true }

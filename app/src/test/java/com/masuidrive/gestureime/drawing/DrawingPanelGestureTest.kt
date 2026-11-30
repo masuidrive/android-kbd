@@ -80,6 +80,18 @@ class DrawingPanelGestureTest {
         assertEquals(minimapPixel, pixel(canvas, miniX, miniY))
     }
 
+    @Test fun aTouchStartingInTheSquarePageMarginDoesNotDrawAtItsEdge() {
+        val activity = panelActivity()
+        val panel = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as DrawingPanelView
+        val canvas = canvas(panel)
+        assertFalse(canvas.dispatchTouchEvent(single(MotionEvent.ACTION_DOWN, 130f, 8f, 0)))
+        canvas.dispatchTouchEvent(single(MotionEvent.ACTION_UP, 130f, 8f, 20))
+        assertEquals(0, DrawingRepository(activity).pages.first().strokes.size)
+
+        draw(canvas, 130f, 180f, 240f, 220f)
+        assertEquals(1, DrawingRepository(activity).pages.first().strokes.size)
+    }
+
     @Test fun newPageLongPressOpensTheFixedHeightCanvasListAndSelectsAPage() {
         val activity = panelActivity()
         val panel = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as DrawingPanelView
