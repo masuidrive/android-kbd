@@ -4,9 +4,11 @@
 
 - [x] キャンバス一覧のサムネイル枠を正方形にし、新規ページの形と見た目を一致させる。
 - [x] ペンと消しゴムの選択状態を色でも見分けられるようにし、Androidとモックを揃える。
-- [ ] 修正をv0.16.3の直接APKと製品ページへ反映し、再取得した成果物と公開画面を確認する。
+- [x] 修正をv0.16.3の直接APKと製品ページへ反映し、再取得した成果物と公開画面を確認する。
 
 v0.16.3追加修正: 新規ページの保存・描画・PNGは既に正方形だったが、一覧は3列の横長50dpタイルだった。枠だけ正方形にし、旧5:2画像も`contain`相当で比率を保つ。選択中のペンは既存の青、消しゴムは赤系に分けた。Android focused testは成功。実IMEのペン・消しゴム・正方形一覧を`evidence/drawing-*-native.png`へ撮影。モックは412pxで111px角、840pxタブレットで244px角を測定し、Light/Darkの消しゴム色を確認した。Kotlinの重複検出は`similarity-generic`がKotlin非対応のため実行不能だった。
+最終コードSHA `8b81cc08f4d180c8cfd1ccd4a5339d03371cbe4d`で`ANDROID_HOME`と`JAVA_HOME`を指定した`scripts/test-all.sh --parallel --connected`は3/3 PASS、エミュレータ接続テスト36件成功。実IMEの画面確認はエミュレータで、物理端末では未確認。
+v0.16.3のGitHub Releaseは直接APK1件。再取得APKは38,928,309バイト、SHA-256 `6c13e43bed51675dae671ba3cae1888893c3414edc75dc9888c0e5deb6657b03`でローカルと`cmp`一致。package `com.masuidrive.gestureime`、versionCode 59/versionName 0.16.3、arm64-v8a、minSdk 28、権限はRECORD_AUDIOと自動生成DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION。製品サイトcommit `df81a3be5b7ea57a51ce1198a70fd0963f117040`をPages APIが`built`と返し、公開4ファイルはコミットとbyte一致。公開モックは412pxで`あ`タップ・上フリック`う`、正方形90px角、ペン青・消しゴム赤系、840pxタブレットで正方形228px角・かなタップ成功。両幅に横はみ出し・欠落画像・page errorなし。PDHの人間による実機検収待ちなのでticket closeは行わない。
 
 - [x] ＋長押しで直接一覧を開き、キャンバス長押しで削除確認を出す。削除後も最低1枚を残す。
 - [x] Darkの選択中「全」を黒文字にし、消しゴムパレットをアイコンの高さへ揃える。
