@@ -9,6 +9,7 @@
 
 正方形ページのレビューで、白いキャンバス外の余白から描き始めると座標が端に丸められて線が保存される問題を発見。Androidとブラウザモックの両方で、描画領域外からの開始を拒否する。Androidには実ViewへのMotionEvent回帰テストを追加した。
 `DrawingPanelGestureTest` のfocused実行は成功。ブラウザの261×261pxページを344×261px領域に表示した状態で、ページ外の左余白をpointerdown/upしても保存データが変化しないことを確認した。
+最終コード `823090f` の `scripts/test-all.sh --parallel --connected` は3/3 PASS。初回はこのcheckoutで`ANDROID_HOME`未設定のためAndroid gateが起動前に停止し、SDK環境変数を指定して再実行した。直前のコードSHA `0b9233b` では接続テストの既存フレーク1件が初回失敗・同SHA再実行成功。修正コミットの独立レビューはCritical/Majorなし。エミュレータの実IMEで描画画面、＋長押しの一覧、サムネイル長押しの削除確認を撮影した（`evidence/v0162-native-*.png`）。実機確認ではない。
 
 - [x] 新規ページの保存・表示を正方形にし、旧5:2ページを維持する。
 - [x] ペンと色指定消しゴムの先端に選択色を表示し、minimapに薄い枠を表示する。
