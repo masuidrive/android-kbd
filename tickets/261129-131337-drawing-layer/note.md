@@ -25,6 +25,8 @@
 - 独立コードレビューはCritical 0、Major 4件。nativeの一時UIが再表示時に残る、複数の長押し入口が重なる、一覧表示中もtoolbarが操作できて内容が古くなる、サイト説明の版表示が公開版と混ざる。修正後に同じ再現手順を検証する。
 - 既知4件を修正し、独立レビュアーの再検査でCritical/Majorなし。nativeは閉じる/再表示時の一時UIを消し、長押し入口を排他化、一覧をパネル全体の前面に配置した。サイトは次期v0.16.1候補と現行の公開v0.15.40を明記した。一覧中に背後の貼り付けボタンを押すMotionEventテストへ `onPaste` 呼び出し回数0の照合を追加し、描画focused test 11件が成功した。
 - 全体試験1回目は既存の `ImeHideBarTest.privateEditorSwitchesToItsDedicatedEmptyPickerWithoutReusingPublicPicker` が1件失敗（line 203）。同テスト単独の再実行は成功。2回目はAndroidのunitと接続テストが進んだが、新規 `DrawingToolButton` の `AppCompatCustomView` lint errorで失敗した。`AppCompatImageButton` へ変更し、同じ条件で再実行する。
+- 製品SHA `1fc4ac0e0b6844cf17703b0a86310829aa78bb21` の `ANDROID_HOME=/Users/masuidrive/Library/Android/sdk scripts/test-all.sh --parallel --connected` はfast-checks、PDH skill links、Android unit/lint/APK/connectedの3ゲート全件成功。接続試験36件を含む。旧絵文字ピッカーの単発失敗は再現せず、結果は初回fail・最終passとして残す。
+- v0.16.1の試験対応を `tests/coverage.tsv`、観察を `evidence.md`、画像7枚を `evidence/v0161-*.png` に記録。正式PDH検収は `OPENAI_API_KEY` 未設定で未実施。前候補版の `coverage-results.json` と `suite-pass` は新候補への検収結果ではないため、正式検収前に収集・更新する。物理Fold実機は未接続。検証用エミュレーターとローカルWebサーバーは停止した。
 - Kotlin変更に対する `similarity-generic` は、環境にある実装の対応言語が Go/Java/C/C++/C#/Ruby に限られ、Kotlinを受け付けないため実行できない。Androidの重複と一貫性は別のコードレビューで確認する。
 
 - 変更範囲: Android app、IME service、custom view UI、unit tests、テスト用入力画面、仕様、ブラウザモック、マニュアル。
