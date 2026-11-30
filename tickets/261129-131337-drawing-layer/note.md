@@ -36,3 +36,7 @@
 - 412dp相当のネイティブ表示と840dp相当の表示、ブラウザモックの412pxと840pxの配置を確認。サイトのソースと保存用モックは同一に保つ。
 - 現時点の残作業: PDH正式検収とhuman review。物理Fold実機は未接続。
 - 実IMEで7色の線を描画したところ、標準の消しゴム色PopupMenuは選択直後にIMEのフォーカスを変え、描画面を閉じた。色選択をツール行内の「全」+7色へ変更し、同じ画面内で選べるようにした。エミュレーターで長押し後も描画面が残り、赤だけを消して残り6色が残ることを確認した。証拠は `evidence/seven-colors.png`、`evidence/eraser-choices.png`、`evidence/red-erased.png`。
+
+## 2026/11/30 公開指示
+
+利用者が、OPENAI_API_KEYを要するPDH独立判定を実行せずに本番APKを公開するよう明示指示。独立判定と実機での人間レビューは保留と明記し、ticketはcloseしない。すでに完了した全テスト、review、emulator/browser観察を公開の根拠とする。
