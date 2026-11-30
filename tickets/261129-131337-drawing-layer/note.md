@@ -40,3 +40,12 @@
 ## 2026/11/30 公開指示
 
 利用者が、OPENAI_API_KEYを要するPDH独立判定を実行せずに本番APKを公開するよう明示指示。独立判定と実機での人間レビューは保留と明記し、ticketはcloseしない。すでに完了した全テスト、review、emulator/browser観察を公開の根拠とする。
+
+## 2026/11/30 公開結果
+
+- GitHub Release: https://github.com/masuidrive/android-kbd/releases/tag/v0.16.1
+- 直接APK: https://github.com/masuidrive/android-kbd/releases/download/v0.16.1/gesture-ime-v0.16.1.apk
+- 再ダウンロード済みAPK: `/private/tmp/md-kbd-v0.16.1-download/gesture-ime-v0.16.1.apk`、38,979,020 bytes、SHA-256 `44bf3858c0e37607bd87da02d8080c019548158e1bb96a21fb53f5f34e50a68f`、ローカルビルドとcmp一致。package `com.masuidrive.gestureime`、versionCode 57 / versionName 0.16.1、arm64-v8a、Android 9+、`RECORD_AUDIO`。
+- 製品サイト: `masuidrive/masuidrive.jp` の `5b0b79c7bdc8240719913b0dc7c80b3474f7d6a9`。Pages APIは同SHAをbuiltと表示。公開index/manual/mock/stylesをコミットとbyte比較して一致。
+- 公開モック: 412pxで「あ」タップ→「あ」、上フリック→「あう」、Enter確定、お絵描き画面表示を確認。840pxで描画画面から戻り、両幅で横はみ出し・resource errorなし。
+- PDH独立判定と実機人間レビューは保留。ticket closeは行わない。
