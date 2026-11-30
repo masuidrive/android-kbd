@@ -3,7 +3,7 @@
     {
       "test": "com.masuidrive.gestureime.TextInputControllerTest::drawingImageUsesGrantedContentUriOnlyForImageCapableEditor",
       "mode": "auto",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
       "observation": "JUnit pass: com.masuidrive.gestureime.TextInputControllerTest::drawingImageUsesGrantedContentUriOnlyForImageCapableEditor",
       "runner": [
         "bash",
@@ -28,7 +28,7 @@
     {
       "test": "com.masuidrive.gestureime.drawing.DrawingDocumentTest::colorEraserRemovesOnlyItsColorAndAllEraserRemovesBoth",
       "mode": "auto",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
       "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingDocumentTest::colorEraserRemovesOnlyItsColorAndAllEraserRemovesBoth",
       "runner": [
         "bash",
@@ -53,7 +53,7 @@
     {
       "test": "com.masuidrive.gestureime.drawing.DrawingDocumentTest::eleventhPageEvictsOldestAndSelectionDoesNotReorderUntilEdit",
       "mode": "auto",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
       "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingDocumentTest::eleventhPageEvictsOldestAndSelectionDoesNotReorderUntilEdit",
       "runner": [
         "bash",
@@ -78,7 +78,7 @@
     {
       "test": "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::attachedCanvasDrawsWithOnePointerAndPinchesWithTwo",
       "mode": "auto",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
       "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::attachedCanvasDrawsWithOnePointerAndPinchesWithTwo",
       "runner": [
         "bash",
@@ -103,7 +103,7 @@
     {
       "test": "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::footerCanUndoAndClearTheCurrentPage",
       "mode": "auto",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
       "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::footerCanUndoAndClearTheCurrentPage",
       "runner": [
         "bash",
@@ -128,7 +128,7 @@
     {
       "test": "com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::longPressEraserKeepsColorChoicesInsideTheKeyboard",
       "mode": "auto",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
       "observation": "JUnit pass: com.masuidrive.gestureime.drawing.DrawingPanelGestureTest::longPressEraserKeepsColorChoicesInsideTheKeyboard",
       "runner": [
         "bash",
@@ -153,8 +153,8 @@
     {
       "test": "image-commit",
       "mode": "manual",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
-      "observation": "v0.15.40 candidate: image commit source unchanged from 72332749. Android emulator image-capable field reported 1024x409 PNG; unsupported field retained page; screenshots png-received.png and sent-image.png. Connected suite passed on dda1d4f.",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
+      "observation": "v0.15.40 candidate at 29a7cbb: image code unchanged from screenshot source; image-capable editor received 1024x409 PNG; unsupported editor preserved drawing.",
       "mapping": [
         [
           "C4",
@@ -167,8 +167,8 @@
     {
       "test": "layout-widths",
       "mode": "manual",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
-      "observation": "v0.15.40 candidate: keyboard layout code unchanged from 72332749. Android 412dp and 840dp and mock 412px and 840px fit; screenshots android-phone.png, android-tablet.png, mock-phone.png, mock-tablet.png. Connected suite passed on dda1d4f.",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
+      "observation": "v0.15.40 candidate at 29a7cbb: Android 412dp and 840dp, mock 412px and 840px had no clipping or horizontal overflow; screenshots retained.",
       "mapping": [
         [
           "C5",
@@ -181,8 +181,8 @@
     {
       "test": "native-entry",
       "mode": "manual",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
-      "observation": "v0.15.40 candidate: drawing source unchanged from 72332749; Android emulator opened drawing from normal field and returned to same QWERTY/editor at fixed keyboard height. Prior screenshots android-phone.png and back-to-keyboard.png remain applicable; connected suite passed on dda1d4f.",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
+      "observation": "v0.15.40 candidate at 29a7cbb: drawing code unchanged from screenshot source; Android 412dp opened drawing and returned to QWERTY at fixed height.",
       "mapping": [
         [
           "C1",
@@ -195,8 +195,8 @@
     {
       "test": "private-visibility",
       "mode": "manual",
-      "sha": "dda1d4f72be090c08f5ff7d39456a292ac4f57e4",
-      "observation": "v0.15.40 candidate: private handling source unchanged from 72332749. Password field hid drawing icon; screenshot private-field.png. Connected suite passed on dda1d4f.",
+      "sha": "29a7cbb8305f8fea7689082e07d389e7d089665a",
+      "observation": "v0.15.40 candidate at 29a7cbb: password editor hid drawing icon; screenshot private-field.png.",
       "mapping": [
         [
           "C4",
