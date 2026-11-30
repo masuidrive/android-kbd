@@ -1,6 +1,7 @@
 package com.masuidrive.gestureime.drawing
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -36,7 +37,6 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
     private val workspace = FrameLayout(context)
     private val canvasView = DrawingCanvas(context)
     private val options = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = GONE }
-    private val canvasShortcut = DrawingToolButton(context)
     private val canvasList = FrameLayout(context).apply { visibility = GONE; isClickable = true; isFocusable = true }
     private val closeButton = DrawingToolButton(context)
 
@@ -58,13 +58,8 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
         workspace.addView(options, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.TOP or Gravity.START; topMargin = dp(42); leftMargin = dp(6)
         })
-        workspace.addView(canvasShortcut, LayoutParams(dp(34), dp(34), Gravity.TOP or Gravity.START).apply {
-            topMargin = dp(6); leftMargin = dp(6)
-        })
         addView(canvasList, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         closeButton.bind(DrawingControl.CLOSE, onClick = ::closeDrawing)
-        canvasShortcut.bind(DrawingControl.CANVASES, onClick = ::openCanvasList)
-        canvasShortcut.visibility = GONE
         rebuildToolbar()
     }
 
@@ -88,7 +83,7 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
 
     private fun rebuildToolbar() {
         toolbar.removeAllViews()
-        addTool(DrawingControl.NEW, onClick = ::newPage, onLongClick = ::showCanvasShortcut)
+        addTool(DrawingControl.NEW, onClick = ::newPage, onLongClick = ::openCanvasList)
         addTool(DrawingControl.PEN, selected = !erasing, tipColor = DrawingPalette.colors[selectedColor], onClick = {
             erasing = false; hideOptions(); rebuildToolbar(); canvasView.invalidate()
         }, onLongClick = ::showPenOptions)
@@ -128,8 +123,8 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
     }
 
     private fun showPenOptions() {
-        hideCanvasShortcut()
         hideCanvasList()
+        positionOptions(42)
         options.removeAllViews()
         options.addView(optionRow(DrawingPenOptions.visibleColorIndices.map { index -> colorChoice(index, selectedColor == index) {
             selectedColor = index; erasing = false; hideOptions(); rebuildToolbar(); canvasView.invalidate()
@@ -141,8 +136,8 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
     }
 
     private fun showEraserOptions() {
-        hideCanvasShortcut()
         hideCanvasList()
+        positionOptions(83)
         options.removeAllViews()
         options.addView(optionRow(listOf(allEraserChoice()) + DrawingPenOptions.visibleColorIndices.map { index -> colorChoice(index, erasing && eraseColor == index) {
             erasing = true; eraseColor = index; hideOptions(); rebuildToolbar(); canvasView.invalidate()
@@ -151,10 +146,13 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
     }
 
     private fun hideOptions() { options.visibility = GONE }
-    private fun showCanvasShortcut() { hideOptions(); hideCanvasList(); canvasShortcut.visibility = VISIBLE }
-    private fun hideCanvasShortcut() { canvasShortcut.visibility = GONE }
+    private fun positionOptions(topDp: Int) {
+        val params = options.layoutParams as LayoutParams
+        val top = dp(topDp)
+        if (params.topMargin != top) { params.topMargin = top; options.layoutParams = params }
+    }
     private fun hideCanvasList() { canvasList.visibility = GONE; canvasList.removeAllViews() }
-    private fun resetTransientUi() { hideOptions(); hideCanvasShortcut(); hideCanvasList() }
+    private fun resetTransientUi() { hideOptions(); hideCanvasList() }
     private fun closeDrawing() { resetTransientUi(); onBack?.invoke() }
 
     private fun optionRow(choices: List<View>) = LinearLayout(context).apply {
@@ -169,8 +167,11 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
     }
 
     private fun allEraserChoice() = TextView(context).apply {
-        text = "全"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(context.getColor(R.color.keyboard_text))
-        contentDescription = "すべての色を消す"; background = selectionBackground(erasing && eraseColor == null)
+        val selected = erasing && eraseColor == null
+        text = "全"; textSize = 14f; gravity = Gravity.CENTER
+        val isDark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        setTextColor(if (selected && isDark) Color.BLACK else context.getColor(if (selected) R.color.keyboard_selected_text else R.color.keyboard_text))
+        contentDescription = "すべての色を消す"; background = selectionBackground(selected)
         setOnClickListener { erasing = true; eraseColor = null; hideOptions(); rebuildToolbar(); canvasView.invalidate() }
     }
 
@@ -186,7 +187,7 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
     }
 
     private fun openCanvasList() {
-        hideOptions(); hideCanvasShortcut(); hideCanvasList(); canvasList.visibility = VISIBLE
+        hideOptions(); hideCanvasList(); canvasList.visibility = VISIBLE
         canvasList.setBackgroundColor(context.getColor(R.color.keyboard_background))
         val header = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         header.addView(DrawingToolButton(context).apply { bind(DrawingControl.BACK, onClick = ::hideCanvasList) }, LinearLayout.LayoutParams(dp(32), dp(32)))
@@ -198,9 +199,46 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
             grid.addView(DrawingThumbnail(context, item, item.id == page.id).apply {
                 contentDescription = "保存した絵 ${index + 1}"
                 setOnClickListener { page = item; undo.clear(); redo.clear(); canvasView.resetViewport(); hideCanvasList(); canvasView.invalidateBitmap() }
+                setOnLongClickListener { confirmDeletePage(item, index + 1); true }
             }, GridLayout.LayoutParams().apply { width = 0; height = dp(50); columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f); setMargins(dp(3), dp(3), dp(3), dp(3)) })
         }
         canvasList.addView(ScrollView(context).apply { addView(grid) }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply { topMargin = dp(40); leftMargin = dp(2); rightMargin = dp(2); bottomMargin = dp(2) })
+    }
+
+    private fun confirmDeletePage(item: DrawingPage, number: Int) {
+        val overlay = FrameLayout(context).apply {
+            setBackgroundColor(0xb9000000.toInt()); isClickable = true; isFocusable = true
+            contentDescription = "キャンバス $number を削除するか確認"
+        }
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = GradientDrawable().apply { cornerRadius = dp(10).toFloat(); setColor(context.getColor(R.color.keyboard_key)) }
+        }
+        card.addView(TextView(context).apply {
+            text = "このキャンバスを削除しますか？"
+            textSize = 15f; setTextColor(context.getColor(R.color.keyboard_text))
+        })
+        val actions = LinearLayout(context).apply { gravity = Gravity.END }
+        actions.addView(TextView(context).apply {
+            text = "キャンセル"; contentDescription = "削除をキャンセル"; gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8)); setTextColor(context.getColor(R.color.keyboard_text))
+            setOnClickListener { canvasList.removeView(overlay) }
+        })
+        actions.addView(TextView(context).apply {
+            text = "削除"; contentDescription = "キャンバスを削除"; gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8)); setTextColor(0xffe57373.toInt())
+            setOnClickListener {
+                if (repository.deletePage(item.id) && page.id == item.id) {
+                    page = repository.pages.first(); undo.clear(); redo.clear()
+                    canvasView.resetViewport(); canvasView.invalidateBitmap()
+                }
+                openCanvasList()
+            }
+        })
+        card.addView(actions)
+        overlay.addView(card, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER))
+        canvasList.addView(overlay, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     }
 
     private fun selectionBackground(selected: Boolean) = GradientDrawable().apply { cornerRadius = dp(5).toFloat(); setColor(if (selected) context.getColor(R.color.keyboard_selected) else 0xff57575d.toInt()) }

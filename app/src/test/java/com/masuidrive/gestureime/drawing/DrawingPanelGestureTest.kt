@@ -3,6 +3,7 @@ package com.masuidrive.gestureime.drawing
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
@@ -10,6 +11,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.TextView
 import com.masuidrive.gestureime.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +87,6 @@ class DrawingPanelGestureTest {
         val height = panel.height
 
         longPress(button(panel, "新しいキャンバス。長押しでキャンバス一覧"))
-        tap(button(panel, "キャンバス一覧を開く"))
         assertEquals(height, panel.height)
         assertTrue(find(panel, "保存した絵 1") != null)
         find(panel, "保存した絵 1")!!.performClick()
@@ -106,14 +107,15 @@ class DrawingPanelGestureTest {
         longPress(button(panel, "新しいキャンバス。長押しでキャンバス一覧"))
         assertEquals(2, panel.pageCount())
         assertEquals(afterTap, panel.currentPageId())
-        assertTrue(button(panel, "キャンバス一覧を開く").isShown)
+        assertTrue(button(panel, "保存した絵 1").isShown)
+        tap(button(panel, "編集中のキャンバスに戻る"))
 
         longPress(button(panel, "ペン。長押しで色と太さを選ぶ"))
         assertTrue(button(panel, "ペンの太さ 1").isShown)
         longPress(button(panel, "消しゴム。長押しで消す色を選ぶ"))
         assertTrue(button(panel, "すべての色を消す").isShown)
         assertTrue(find(panel, "ペンの太さ 1") == null)
-        assertFalse(button(panel, "キャンバス一覧を開く").isShown)
+        assertFalse((panel.getChildAt(2) as ViewGroup).isShown)
 
         draw(canvas(panel), 130f, 180f, 240f, 220f)
         val undo = button(panel, "元に戻す。長押しでやり直す")
@@ -137,10 +139,9 @@ class DrawingPanelGestureTest {
         assertFalse(red.isShown)
 
         longPress(button(panel, "新しいキャンバス。長押しでキャンバス一覧"))
-        tap(button(panel, "キャンバス一覧を開く"))
         val pageCount = panel.pageCount()
         val toolbar = panel.getChildAt(0)
-        tap(button(toolbar, "画像を貼り付け"))
+        tap(button(toolbar, "画像を送信"))
         assertEquals(pageCount, panel.pageCount())
         assertEquals(0, pasteCount)
 
@@ -155,6 +156,40 @@ class DrawingPanelGestureTest {
         panel.visibility = View.GONE
         panel.visibility = View.VISIBLE
         assertFalse(width.isShown)
+    }
+
+    @Test fun longPressThumbnailConfirmsDeletionAndKeepsOneBlankPage() {
+        val activity = panelActivity()
+        val panel = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as DrawingPanelView
+        tap(button(panel, "新しいキャンバス。長押しでキャンバス一覧"))
+        assertEquals(2, panel.pageCount())
+        longPress(button(panel, "新しいキャンバス。長押しでキャンバス一覧"))
+        longPress(button(panel, "保存した絵 1"))
+        assertTrue(button(panel, "キャンバスを削除").isShown)
+        tap(button(panel, "削除をキャンセル"))
+        assertEquals(2, panel.pageCount())
+        longPress(button(panel, "保存した絵 1"))
+        tap(button(panel, "キャンバスを削除"))
+        assertEquals(1, panel.pageCount())
+        val remainingId = panel.currentPageId()
+        longPress(button(panel, "保存した絵 1"))
+        tap(button(panel, "キャンバスを削除"))
+        assertEquals(1, panel.pageCount())
+        assertNotEquals(remainingId, panel.currentPageId())
+        assertEquals(1f, DrawingRepository(activity).pages.single().heightRatio)
+    }
+
+    @Test @Config(qualifiers = "night") fun darkEraserPaletteShowsBlackSelectedAllAtEraserHeight() {
+        val activity = panelActivity()
+        val panel = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as DrawingPanelView
+        tap(button(panel, "消しゴム。長押しで消す色を選ぶ"))
+        val eraser = button(panel, "消しゴム。長押しで消す色を選ぶ")
+        longPress(eraser)
+        val all = button(panel, "すべての色を消す") as TextView
+        assertEquals(Color.BLACK, all.currentTextColor)
+        val workspace = panel.getChildAt(1) as ViewGroup
+        val options = workspace.getChildAt(2)
+        assertTrue(kotlin.math.abs(workspace.top + options.top - (eraser.top + (panel.getChildAt(0) as ViewGroup).top)) <= 2)
     }
 
     private fun panelActivity(): Activity {

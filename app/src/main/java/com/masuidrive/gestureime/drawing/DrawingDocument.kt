@@ -42,6 +42,13 @@ class DrawingRepository(context: Context) {
         save()
     }
 
+    fun deletePage(id: String): Boolean {
+        if (!pages.removeAll { it.id == id }) return false
+        if (pages.isEmpty()) pages.add(DrawingPage(UUID.randomUUID().toString(), heightRatio = 1f))
+        save()
+        return true
+    }
+
     fun save() {
         val array = JSONArray()
         for (page in pages) {
