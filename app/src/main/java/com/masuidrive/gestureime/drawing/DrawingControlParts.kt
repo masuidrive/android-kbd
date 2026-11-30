@@ -1,0 +1,55 @@
+package com.masuidrive.gestureime.drawing
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.widget.ImageButton
+import com.masuidrive.gestureime.R
+
+/** Icons and labels shared by the drawing toolbar and its long-press choices. */
+enum class DrawingControl(val icon: Int, val label: String, val longPressLabel: String? = null) {
+    NEW(R.drawable.ic_drawing_new, "新しいキャンバス", "キャンバス一覧"),
+    CANVASES(R.drawable.ic_drawing_canvases, "キャンバス一覧"),
+    PEN(R.drawable.ic_drawing_pen, "ペン", "色と太さを選ぶ"),
+    ERASER(R.drawable.ic_drawing_eraser, "消しゴム", "消す色を選ぶ"),
+    UNDO(R.drawable.ic_drawing_undo, "元に戻す", "やり直す"),
+    REDO(R.drawable.ic_drawing_redo, "やり直す"),
+    PASTE(R.drawable.ic_drawing_paste, "画像を貼り付け"),
+    CLOSE(R.drawable.ic_drawing_close, "文字入力に戻る"),
+}
+
+/** Saved stroke color indices are stable. Yellow stays at index 3 for existing drawings. */
+object DrawingPenOptions {
+    val visibleColorIndices = listOf(0, 1, 2, 4, 5, 6)
+    val widths = listOf(0.0045f, 0.009f, 0.017f, 0.028f)
+    const val defaultWidthIndex = 1
+
+    fun visibleColors(): List<Int> = visibleColorIndices.map { DrawingPalette.colors[it] }
+}
+
+/** One compact, accessible icon button for the fixed-height drawing panel. */
+class DrawingToolButton(context: Context) : ImageButton(context) {
+    fun bind(control: DrawingControl, selected: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+        setImageResource(control.icon)
+        contentDescription = control.label + (control.longPressLabel?.let { "。長押しで$it" } ?: "")
+        tooltipText = contentDescription
+        isSelected = selected
+        val keyColor = context.getColor(if (selected) R.color.keyboard_selected else R.color.keyboard_key)
+        val inkColor = context.getColor(if (selected) R.color.keyboard_selected_text else R.color.keyboard_text)
+        background = GradientDrawable().apply {
+            cornerRadius = 8 * resources.displayMetrics.density
+            setColor(keyColor)
+        }
+        imageTintList = ColorStateList.valueOf(inkColor)
+        scaleType = ScaleType.CENTER_INSIDE
+        setPadding(dp(9), dp(9), dp(9), dp(9))
+        setOnClickListener { onClick() }
+        setOnLongClickListener(onLongClick?.let { action ->
+            OnLongClickListener { action(); true }
+        })
+        isClickable = true
+        isFocusable = true
+    }
+
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+}
