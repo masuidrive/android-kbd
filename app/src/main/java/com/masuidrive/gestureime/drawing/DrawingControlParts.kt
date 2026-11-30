@@ -3,7 +3,7 @@ package com.masuidrive.gestureime.drawing
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
-import android.widget.ImageButton
+import androidx.appcompat.widget.AppCompatImageButton
 import com.masuidrive.gestureime.R
 
 /** Icons and labels shared by the drawing toolbar and its long-press choices. */
@@ -29,7 +29,7 @@ object DrawingPenOptions {
 }
 
 /** One compact, accessible icon button for the fixed-height drawing panel. */
-class DrawingToolButton(context: Context) : ImageButton(context) {
+class DrawingToolButton(context: Context) : AppCompatImageButton(context) {
     fun bind(control: DrawingControl, selected: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
         setImageResource(control.icon)
         contentDescription = control.label + (control.longPressLabel?.let { "。長押しで$it" } ?: "")
