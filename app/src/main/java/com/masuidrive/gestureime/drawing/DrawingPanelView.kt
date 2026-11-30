@@ -13,228 +13,294 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.ViewGroup
-import android.widget.HorizontalScrollView
-import android.widget.LinearLayout
-import android.widget.TextView
 import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import com.masuidrive.gestureime.R
+import kotlin.math.max
+import kotlin.math.min
 
-/** Full-size keyboard overlay. The panel never changes the IME window's measured height. */
-class DrawingPanelView(context: Context) : LinearLayout(context) {
+/** Fixed-height IME drawing overlay. Stored 5:2 documents are cover-scaled inside white canvas. */
+class DrawingPanelView(context: Context) : FrameLayout(context) {
     private val repository = DrawingRepository(context)
     private var page = repository.pages.firstOrNull() ?: repository.newPage()
-    private var selectedColor = 0
+    private var selectedColor = DrawingPenOptions.visibleColorIndices.first()
+    private var selectedWidth = DrawingPenOptions.defaultWidthIndex
     private var eraseColor: Int? = null
     private var erasing = false
-    private var choosingEraserColor = false
     private val undo = ArrayDeque<List<DrawingStroke>>()
-    private val historyRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-    private val toolRow = LinearLayout(context).apply { orientation = HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private val redo = ArrayDeque<List<DrawingStroke>>()
+    private val toolbar = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+    private val workspace = FrameLayout(context)
     private val canvasView = DrawingCanvas(context)
+    private val options = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; visibility = GONE }
+    private val canvasShortcut = DrawingToolButton(context)
+    private val canvasList = FrameLayout(context).apply { visibility = GONE; isClickable = true; isFocusable = true }
+    private val closeButton = DrawingToolButton(context)
+
     var onBack: (() -> Unit)? = null
     var onPaste: ((Bitmap) -> Unit)? = null
 
     init {
-        orientation = VERTICAL
         setBackgroundColor(context.getColor(R.color.keyboard_background))
-        historyRow.addView(button("＋", "新しいページ") { page = repository.newPage(); undo.clear(); refresh() })
-        addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(historyRow)
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
-        addView(canvasView, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
-        addView(HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(toolRow)
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(44)))
-        addView(LinearLayout(context).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(button("‹", "文字入力に戻る") { onBack?.invoke() })
-            addView(button("↶", "元に戻す") { undo() })
-            addView(button("×", "現在の絵を全消去") { clearPage() })
-            addView(View(context), LayoutParams(0, 1, 1f))
-            addView(button("貼り付け", "画像を貼り付け") { onPaste?.invoke(renderDrawing(page, includeWhite = true)) })
-        }, LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
-        refresh()
-    }
-
-    private fun refresh() {
-        historyRow.removeAllViews()
-        historyRow.addView(button("＋", "新しいページ") { page = repository.newPage(); undo.clear(); refresh() })
-        repository.pages.forEachIndexed { index, item ->
-            val thumbnail = renderDrawing(item, 80, includeWhite = true)
-            historyRow.addView(object : View(context) {
-                private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                override fun onDraw(canvas: Canvas) {
-                    canvas.drawColor(if (item.id == page.id) 0xff70747a.toInt() else 0xff494b50.toInt())
-                    val availableWidth = (width - dp(10)).toFloat()
-                    val availableHeight = (height - dp(6)).toFloat()
-                    val scale = minOf(availableWidth / thumbnail.width, availableHeight / thumbnail.height)
-                    val imageWidth = thumbnail.width * scale
-                    val imageHeight = thumbnail.height * scale
-                    val left = (width - imageWidth) / 2f
-                    val top = (height - imageHeight) / 2f
-                    canvas.drawBitmap(thumbnail, null, RectF(left, top, left + imageWidth, top + imageHeight), paint)
-                }
-                override fun onDetachedFromWindow() { thumbnail.recycle(); super.onDetachedFromWindow() }
-            }.apply {
-                contentDescription = "保存した絵 ${index + 1}"
-                isClickable = true
-                setOnClickListener { page = item; undo.clear(); refresh() }
-            }, LayoutParams(dp(58), dp(44)).apply { marginStart = dp(5) })
-        }
-        if (choosingEraserColor) {
-            showEraserColors()
-            canvasView.invalidateBitmap()
-            return
-        }
-        toolRow.removeAllViews()
-        DrawingPalette.colors.forEachIndexed { index, color ->
-            toolRow.addView(button("●", "ペン ${index + 1}") {
-                selectedColor = index; erasing = false; refreshTools()
-            }.apply { setTextColor(color); alpha = if (!erasing && selectedColor == index) 1f else 0.65f })
-        }
-        val eraser = button("⌫", "消しゴム。長押しで色を選択") {
-            erasing = true; eraseColor = null; refreshTools()
-        }
-        eraser.setOnLongClickListener {
-            choosingEraserColor = true
-            showEraserColors()
-            true
-        }
-        toolRow.addView(eraser)
-        canvasView.invalidateBitmap()
-    }
-
-    private fun showEraserColors() {
-        toolRow.removeAllViews()
-        toolRow.addView(button("全", "すべての色を消す") {
-            erasing = true; eraseColor = null; choosingEraserColor = false; refresh()
+        addView(toolbar, LayoutParams(dp(44), LayoutParams.MATCH_PARENT).apply {
+            gravity = Gravity.START; leftMargin = dp(4); topMargin = dp(4); bottomMargin = dp(4)
         })
-        listOf("黒", "赤", "オレンジ", "黄", "緑", "青", "紫").forEachIndexed { color, name ->
-            toolRow.addView(button("●", "${name}だけ消す") {
-                erasing = true; eraseColor = color; choosingEraserColor = false; refresh()
-            }.apply { setTextColor(DrawingPalette.colors[color]) })
-        }
-    }
-
-    private fun refreshTools() {
-        toolRow.children().forEachIndexed { index, view ->
-            if (index in DrawingPalette.colors.indices) view.alpha = if (!erasing && selectedColor == index) 1f else 0.65f
-        }
-        canvasView.invalidate()
-    }
-
-    private fun LinearLayout.children() = (0 until childCount).map(::getChildAt)
-    private fun snapshot() { undo.addLast(page.strokes.toList()); if (undo.size > 30) undo.removeFirst() }
-    private fun undo() {
-        if (undo.isEmpty()) return
-        page.strokes.clear(); page.strokes.addAll(undo.removeLast())
-        repository.changed(page); refresh()
-    }
-    private fun clearPage() {
-        if (page.strokes.isEmpty()) return
-        snapshot(); page.strokes.clear(); repository.changed(page); refresh()
-    }
-
-    private fun button(label: String, description: String, click: () -> Unit) = TextView(context).apply {
-        text = label
-        textSize = 18f
-        gravity = Gravity.CENTER
-        setTextColor(context.getColor(R.color.keyboard_text))
-        background = GradientDrawable().apply {
-            cornerRadius = dp(5).toFloat()
-            setColor(context.getColor(R.color.keyboard_key))
-        }
-        contentDescription = description
-        isClickable = true
-        setOnClickListener { click() }
-        layoutParams = LayoutParams(dp(if (label == "貼り付け") 88 else 43), dp(38)).apply {
-            marginStart = dp(3)
-            marginEnd = dp(3)
-        }
+        addView(workspace, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            leftMargin = dp(52); rightMargin = dp(5); topMargin = dp(5); bottomMargin = dp(5)
+        })
+        workspace.addView(canvasView, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        workspace.addView(closeButton, LayoutParams(dp(34), dp(34), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(6); rightMargin = dp(6)
+        })
+        workspace.addView(options, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or Gravity.START; topMargin = dp(42); leftMargin = dp(6)
+        })
+        workspace.addView(canvasShortcut, LayoutParams(dp(34), dp(34), Gravity.TOP or Gravity.START).apply {
+            topMargin = dp(6); leftMargin = dp(6)
+        })
+        addView(canvasList, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        closeButton.bind(DrawingControl.CLOSE, onClick = ::closeDrawing)
+        canvasShortcut.bind(DrawingControl.CANVASES, onClick = ::openCanvasList)
+        canvasShortcut.visibility = GONE
+        rebuildToolbar()
     }
 
     fun currentPageId(): String = page.id
     fun pageCount(): Int = repository.pages.size
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        resetTransientUi()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this && visibility == VISIBLE) resetTransientUi()
+    }
+
+    override fun onDetachedFromWindow() {
+        resetTransientUi()
+        super.onDetachedFromWindow()
+    }
+
+    private fun rebuildToolbar() {
+        toolbar.removeAllViews()
+        addTool(DrawingControl.NEW, onClick = ::newPage, onLongClick = ::showCanvasShortcut)
+        addTool(DrawingControl.PEN, selected = !erasing, onClick = {
+            erasing = false; eraseColor = null; hideOptions(); rebuildToolbar(); canvasView.invalidate()
+        }, onLongClick = ::showPenOptions)
+        addTool(DrawingControl.ERASER, selected = erasing, onClick = {
+            erasing = true; eraseColor = null; hideOptions(); rebuildToolbar(); canvasView.invalidate()
+        }, onLongClick = ::showEraserOptions)
+        addTool(DrawingControl.UNDO, onClick = ::undo, onLongClick = ::redo)
+        toolbar.addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
+        addTool(DrawingControl.PASTE, onClick = { onPaste?.invoke(renderDrawing(page, includeWhite = true)) })
+    }
+
+    private fun addTool(control: DrawingControl, selected: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+        toolbar.addView(DrawingToolButton(context).apply { bind(control, selected, onClick, onLongClick) },
+            LinearLayout.LayoutParams(dp(38), dp(38)).apply { bottomMargin = dp(4) })
+    }
+
+    private fun newPage() {
+        page = repository.newPage(); undo.clear(); redo.clear(); resetTransientUi()
+        canvasView.resetViewport(); rebuildToolbar(); canvasView.invalidateBitmap()
+    }
+
+    private fun edit(strokes: List<DrawingStroke>) {
+        undo.addLast(page.strokes.toList()); while (undo.size > 30) undo.removeFirst(); redo.clear()
+        page.strokes.clear(); page.strokes.addAll(strokes); repository.changed(page); canvasView.invalidateBitmap()
+    }
+
+    private fun undo() {
+        val previous = undo.removeLastOrNull() ?: return
+        redo.addLast(page.strokes.toList()); page.strokes.clear(); page.strokes.addAll(previous)
+        repository.changed(page); canvasView.invalidateBitmap()
+    }
+
+    private fun redo() {
+        val next = redo.removeLastOrNull() ?: return
+        undo.addLast(page.strokes.toList()); page.strokes.clear(); page.strokes.addAll(next)
+        repository.changed(page); canvasView.invalidateBitmap()
+    }
+
+    private fun showPenOptions() {
+        hideCanvasShortcut()
+        hideCanvasList()
+        options.removeAllViews()
+        options.addView(optionRow(DrawingPenOptions.visibleColorIndices.map { index -> colorChoice(index, selectedColor == index) {
+            selectedColor = index; erasing = false; hideOptions(); rebuildToolbar(); canvasView.invalidate()
+        } }))
+        options.addView(optionRow(DrawingPenOptions.widths.indices.map { index -> widthChoice(index, selectedWidth == index) {
+            selectedWidth = index; hideOptions(); canvasView.invalidate()
+        } }))
+        options.visibility = VISIBLE
+    }
+
+    private fun showEraserOptions() {
+        hideCanvasShortcut()
+        hideCanvasList()
+        options.removeAllViews()
+        options.addView(optionRow(listOf(allEraserChoice()) + DrawingPenOptions.visibleColorIndices.map { index -> colorChoice(index, erasing && eraseColor == index) {
+            erasing = true; eraseColor = index; hideOptions(); rebuildToolbar(); canvasView.invalidate()
+        } }))
+        options.visibility = VISIBLE
+    }
+
+    private fun hideOptions() { options.visibility = GONE }
+    private fun showCanvasShortcut() { hideOptions(); hideCanvasList(); canvasShortcut.visibility = VISIBLE }
+    private fun hideCanvasShortcut() { canvasShortcut.visibility = GONE }
+    private fun hideCanvasList() { canvasList.visibility = GONE; canvasList.removeAllViews() }
+    private fun resetTransientUi() { hideOptions(); hideCanvasShortcut(); hideCanvasList() }
+    private fun closeDrawing() { resetTransientUi(); onBack?.invoke() }
+
+    private fun optionRow(choices: List<View>) = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(5), dp(3), dp(5), dp(3))
+        background = GradientDrawable().apply { cornerRadius = dp(8).toFloat(); setColor(0xee414147.toInt()) }
+        choices.forEach { addView(it, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(3) }) }
+    }
+
+    private fun colorChoice(index: Int, selected: Boolean, action: () -> Unit) = TextView(context).apply {
+        text = "●"; textSize = 22f; gravity = Gravity.CENTER; setTextColor(DrawingPalette.colors[index])
+        contentDescription = "${colorName(index)}を選ぶ"; background = selectionBackground(selected); setOnClickListener { action() }
+    }
+
+    private fun allEraserChoice() = TextView(context).apply {
+        text = "全"; textSize = 14f; gravity = Gravity.CENTER; setTextColor(context.getColor(R.color.keyboard_text))
+        contentDescription = "すべての色を消す"; background = selectionBackground(erasing && eraseColor == null)
+        setOnClickListener { erasing = true; eraseColor = null; hideOptions(); rebuildToolbar(); canvasView.invalidate() }
+    }
+
+    private fun widthChoice(index: Int, selected: Boolean, action: () -> Unit) = object : View(context) {
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.keyboard_text); strokeCap = Paint.Cap.ROUND }
+        init {
+            contentDescription = "ペンの太さ ${index + 1}"; background = selectionBackground(selected); setOnClickListener { action() }
+        }
+        override fun onDraw(canvas: Canvas) {
+            line.strokeWidth = dp(2 + index * 3).toFloat()
+            canvas.drawLine(width * .22f, height / 2f, width * .78f, height / 2f, line)
+        }
+    }
+
+    private fun openCanvasList() {
+        hideOptions(); hideCanvasShortcut(); hideCanvasList(); canvasList.visibility = VISIBLE
+        canvasList.setBackgroundColor(context.getColor(R.color.keyboard_background))
+        val header = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+        header.addView(DrawingToolButton(context).apply { bind(DrawingControl.BACK, onClick = ::hideCanvasList) }, LinearLayout.LayoutParams(dp(32), dp(32)))
+        header.addView(TextView(context).apply { text = "キャンバス"; textSize = 14f; gravity = Gravity.CENTER_VERTICAL; setTextColor(context.getColor(R.color.keyboard_text)) }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { leftMargin = dp(5) })
+        header.addView(DrawingToolButton(context).apply { bind(DrawingControl.CLOSE, onClick = ::closeDrawing) }, LinearLayout.LayoutParams(dp(32), dp(32)))
+        canvasList.addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(4); leftMargin = dp(4); rightMargin = dp(4) })
+        val grid = GridLayout(context).apply { columnCount = 3; useDefaultMargins = false }
+        repository.pages.forEachIndexed { index, item ->
+            grid.addView(DrawingThumbnail(context, item, item.id == page.id).apply {
+                contentDescription = "保存した絵 ${index + 1}"
+                setOnClickListener { page = item; undo.clear(); redo.clear(); canvasView.resetViewport(); hideCanvasList(); canvasView.invalidateBitmap() }
+            }, GridLayout.LayoutParams().apply { width = 0; height = dp(50); columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f); setMargins(dp(3), dp(3), dp(3), dp(3)) })
+        }
+        canvasList.addView(ScrollView(context).apply { addView(grid) }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply { topMargin = dp(40); leftMargin = dp(2); rightMargin = dp(2); bottomMargin = dp(2) })
+    }
+
+    private fun selectionBackground(selected: Boolean) = GradientDrawable().apply { cornerRadius = dp(5).toFloat(); setColor(if (selected) context.getColor(R.color.keyboard_selected) else 0xff57575d.toInt()) }
+    private fun colorName(index: Int) = listOf("黒", "赤", "オレンジ", "黄", "緑", "青", "紫")[index]
+
     private inner class DrawingCanvas(context: Context) : View(context) {
         private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        private val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-        }
+        private val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
         private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-            override fun onScale(detector: ScaleGestureDetector): Boolean {
-                zoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f)
-                invalidate(); return true
-            }
+            override fun onScale(detector: ScaleGestureDetector): Boolean { zoom = (zoom * detector.scaleFactor).coerceIn(1f, 4f); clampPan(); invalidate(); return true }
         })
         private var zoom = 1f
+        private var panX = 0f
+        private var panY = 0f
+        private var focusX = 0f
+        private var focusY = 0f
         private val current = mutableListOf<Pair<Float, Float>>()
         private var drawing = false
+        private var touching = false
         private var bitmap: Bitmap? = null
         private var bitmapPageId = ""
         private var bitmapStrokeCount = -1
-        fun invalidateBitmap() { bitmapStrokeCount = -1; invalidate() }
 
-        private fun bounds(): RectF {
-            val canvasWidth = minOf((width - dp(12)).toFloat(), height * 2.5f).coerceAtLeast(1f) * zoom
-            val canvasHeight = canvasWidth / 2.5f
-            return RectF((width - canvasWidth) / 2, (height - canvasHeight) / 2,
-                (width + canvasWidth) / 2, (height + canvasHeight) / 2)
+        fun invalidateBitmap() { bitmapStrokeCount = -1; invalidate() }
+        fun resetViewport() { zoom = 1f; panX = 0f; panY = 0f }
+        override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+            super.onSizeChanged(width, height, oldWidth, oldHeight)
+            clampPan()
         }
-        private fun point(event: MotionEvent): Pair<Float, Float> {
-            val bounds = bounds()
-            return ((event.x - bounds.left) / bounds.width()).coerceIn(0f, 1f) to
-                ((event.y - bounds.top) / bounds.height()).coerceIn(0f, 1f)
+        private fun documentBounds(): RectF {
+            val docWidth = 512f; val docHeight = docWidth * .4f
+            val scale = max(width / docWidth, height / docHeight) * zoom
+            val drawWidth = docWidth * scale; val drawHeight = docHeight * scale
+            val left = (width - drawWidth) / 2f + panX; val top = (height - drawHeight) / 2f + panY
+            return RectF(left, top, left + drawWidth, top + drawHeight)
         }
+        private fun clampPan() {
+            if (width <= 0 || height <= 0) return
+            val bounds = documentBounds(); panX = panX.coerceIn(-max(0f, (bounds.width() - width) / 2f), max(0f, (bounds.width() - width) / 2f))
+            panY = panY.coerceIn(-max(0f, (bounds.height() - height) / 2f), max(0f, (bounds.height() - height) / 2f))
+        }
+        private fun point(event: MotionEvent): Pair<Float, Float> { val b = documentBounds(); return ((event.x - b.left) / b.width()).coerceIn(0f, 1f) to ((event.y - b.top) / b.height()).coerceIn(0f, 1f) }
         override fun onDraw(canvas: Canvas) {
-            val rect = bounds()
-            canvas.drawColor(0xffeeeeee.toInt())
-            canvas.drawRect(rect, Paint().apply { color = Color.WHITE })
-            if (bitmapPageId != page.id || bitmapStrokeCount != page.strokes.size) {
-                bitmap?.recycle()
-                bitmap = renderDrawing(page, 512)
-                bitmapPageId = page.id; bitmapStrokeCount = page.strokes.size
-            }
+            canvas.drawColor(Color.WHITE); val rect = documentBounds()
+            if (bitmapPageId != page.id || bitmapStrokeCount != page.strokes.size) { bitmap?.recycle(); bitmap = renderDrawing(page, 512); bitmapPageId = page.id; bitmapStrokeCount = page.strokes.size }
             bitmap?.let { canvas.drawBitmap(it, null, rect, bitmapPaint) }
-            if (drawing && current.isNotEmpty()) {
-                previewPaint.color = if (erasing) 0xff999999.toInt() else DrawingPalette.colors[selectedColor]
-                previewPaint.strokeWidth = rect.width() * if (erasing) 0.035f else 0.009f
-                val path = Path().apply {
-                    moveTo(rect.left + current[0].first * rect.width(), rect.top + current[0].second * rect.height())
-                    current.drop(1).forEach { (x, y) -> lineTo(rect.left + x * rect.width(), rect.top + y * rect.height()) }
-                }
-                canvas.drawPath(path, previewPaint)
-            }
+            if (drawing && current.isNotEmpty()) drawPreview(canvas, rect)
+            if (!touching) drawMinimap(canvas, rect)
+        }
+        private fun drawPreview(canvas: Canvas, rect: RectF) {
+            previewPaint.color = if (erasing) 0xff999999.toInt() else DrawingPalette.colors[selectedColor]
+            previewPaint.strokeWidth = rect.width() * if (erasing) .035f else DrawingPenOptions.widths[selectedWidth]
+            val path = Path().apply { moveTo(rect.left + current[0].first * rect.width(), rect.top + current[0].second * rect.height()); current.drop(1).forEach { (x, y) -> lineTo(rect.left + x * rect.width(), rect.top + y * rect.height()) } }
+            canvas.drawPath(path, previewPaint)
+        }
+        private fun drawMinimap(canvas: Canvas, document: RectF) {
+            val inset = dp(7).toFloat()
+            val miniWidth = min(dp(82).toFloat(), width * .28f)
+            val mini = RectF(width - miniWidth - inset, height - miniWidth * .4f - inset, width - inset, height - inset)
+            canvas.drawRoundRect(mini, dp(3).toFloat(), dp(3).toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x88eeeeee.toInt() })
+            bitmap?.let { canvas.drawBitmap(it, null, mini, bitmapPaint) }
+            val visible = RectF(((0f - document.left) / document.width()).coerceIn(0f, 1f), ((0f - document.top) / document.height()).coerceIn(0f, 1f), ((width - document.left) / document.width()).coerceIn(0f, 1f), ((height - document.top) / document.height()).coerceIn(0f, 1f))
+            canvas.drawRect(RectF(mini.left + mini.width() * visible.left, mini.top + mini.height() * visible.top, mini.left + mini.width() * visible.right, mini.top + mini.height() * visible.bottom), Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat(); color = 0xff4c4c50.toInt() })
         }
         override fun onTouchEvent(event: MotionEvent): Boolean {
             scaleDetector.onTouchEvent(event)
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { drawing = true; current.clear(); current += point(event); invalidate(); return true }
-                MotionEvent.ACTION_POINTER_DOWN -> { drawing = false; current.clear(); invalidate(); return true }
+                MotionEvent.ACTION_DOWN -> { touching = true; drawing = true; current.clear(); current += point(event); invalidate(); return true }
+                MotionEvent.ACTION_POINTER_DOWN -> { touching = true; drawing = false; current.clear(); focusX = averageX(event); focusY = averageY(event); invalidate(); return true }
                 MotionEvent.ACTION_MOVE -> {
-                    if (event.pointerCount == 1 && drawing && !scaleDetector.isInProgress) {
-                        current += point(event); invalidate()
-                    }
-                    return true
+                    if (event.pointerCount > 1) { val x = averageX(event); val y = averageY(event); panX += x - focusX; panY += y - focusY; focusX = x; focusY = y; clampPan(); invalidate(); return true }
+                    if (drawing && !scaleDetector.isInProgress) { current += point(event); invalidate() }; return true
                 }
-                MotionEvent.ACTION_UP -> {
-                    if (drawing && current.isNotEmpty()) {
-                        current += point(event)
-                        snapshot()
-                        page.strokes += DrawingStroke(if (erasing) eraseColor ?: -1 else selectedColor,
-                            if (erasing) 0.035f else 0.009f, current.toList(), erasing)
-                        repository.changed(page)
-                        bitmapStrokeCount = -1
-                        refresh()
-                    }
-                    drawing = false; current.clear(); invalidate(); return true
-                }
-                MotionEvent.ACTION_CANCEL -> { drawing = false; current.clear(); invalidate(); return true }
+                MotionEvent.ACTION_UP -> { if (drawing && current.isNotEmpty()) { current += point(event); edit(page.strokes + DrawingStroke(if (erasing) eraseColor ?: -1 else selectedColor, if (erasing) .035f else DrawingPenOptions.widths[selectedWidth], current.toList(), erasing)) }; touching = false; drawing = false; current.clear(); invalidate(); return true }
+                MotionEvent.ACTION_CANCEL -> { touching = false; drawing = false; current.clear(); invalidate(); return true }
             }
             return true
         }
+        private fun averageX(event: MotionEvent) = (0 until event.pointerCount).sumOf { event.getX(it).toDouble() }.toFloat() / event.pointerCount
+        private fun averageY(event: MotionEvent) = (0 until event.pointerCount).sumOf { event.getY(it).toDouble() }.toFloat() / event.pointerCount
+        override fun onDetachedFromWindow() { bitmap?.recycle(); bitmap = null; super.onDetachedFromWindow() }
+    }
+
+    private class DrawingThumbnail(context: Context, source: DrawingPage, selected: Boolean) : View(context) {
+        private val bitmap = renderDrawing(source, 160, includeWhite = true)
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        init { background = GradientDrawable().apply { cornerRadius = 6 * resources.displayMetrics.density; setColor(Color.WHITE); if (selected) setStroke(2 * resources.displayMetrics.density.toInt(), 0xff8ab4f8.toInt()) } }
+        override fun onDraw(canvas: Canvas) {
+            val inset = dp(3).toFloat()
+            val availableWidth = width - inset * 2
+            val availableHeight = height - inset * 2
+            val scale = min(availableWidth / bitmap.width, availableHeight / bitmap.height)
+            val drawWidth = bitmap.width * scale
+            val drawHeight = bitmap.height * scale
+            val left = (width - drawWidth) / 2f
+            val top = (height - drawHeight) / 2f
+            canvas.drawBitmap(bitmap, null, RectF(left, top, left + drawWidth, top + drawHeight), paint)
+        }
+        override fun onDetachedFromWindow() { bitmap.recycle(); super.onDetachedFromWindow() }
+        private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()

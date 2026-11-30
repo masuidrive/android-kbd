@@ -1,6 +1,7 @@
 package com.masuidrive.gestureime.drawing
 
 import android.content.Context
+import android.graphics.Color
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,5 +45,17 @@ class DrawingDocumentTest {
         val after = renderDrawing(page, 200)
         assertEquals(0, after.getPixel(100, 60) ushr 24)
         after.recycle()
+    }
+
+    @Test fun legacyYellowRemainsRenderedWhileThePickerStaysAtSixColors() {
+        val legacyYellow = DrawingStroke(3, .12f, listOf(.1f to .5f, .9f to .5f))
+        val bitmap = renderDrawing(DrawingPage("legacy-yellow", mutableListOf(legacyYellow)), 200)
+
+        val pixel = bitmap.getPixel(100, 40)
+        assertTrue("yellow=${pixel.toUInt().toString(16)}", pixel ushr 24 > 0)
+        assertTrue("yellow=${pixel.toUInt().toString(16)}", Color.red(pixel) > 240 && Color.green(pixel) > 180 && Color.blue(pixel) < 20)
+        assertFalse(DrawingPenOptions.visibleColorIndices.contains(3))
+        assertEquals(6, DrawingPenOptions.visibleColors().size)
+        bitmap.recycle()
     }
 }
