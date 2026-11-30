@@ -195,12 +195,13 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
         header.addView(DrawingToolButton(context).apply { bind(DrawingControl.CLOSE, onClick = ::closeDrawing) }, LinearLayout.LayoutParams(dp(32), dp(32)))
         canvasList.addView(header, LayoutParams(LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(4); leftMargin = dp(4); rightMargin = dp(4) })
         val grid = GridLayout(context).apply { columnCount = 3; useDefaultMargins = false }
+        val thumbnailSize = ((width - dp(4) - dp(18)) / 3).coerceAtLeast(dp(40))
         repository.pages.forEachIndexed { index, item ->
             grid.addView(DrawingThumbnail(context, item, item.id == page.id).apply {
                 contentDescription = "保存した絵 ${index + 1}"
                 setOnClickListener { page = item; undo.clear(); redo.clear(); canvasView.resetViewport(); hideCanvasList(); canvasView.invalidateBitmap() }
                 setOnLongClickListener { confirmDeletePage(item, index + 1); true }
-            }, GridLayout.LayoutParams().apply { width = 0; height = dp(50); columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f); setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }, GridLayout.LayoutParams().apply { width = thumbnailSize; height = thumbnailSize; setMargins(dp(3), dp(3), dp(3), dp(3)) })
         }
         canvasList.addView(ScrollView(context).apply { addView(grid) }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply { topMargin = dp(40); leftMargin = dp(2); rightMargin = dp(2); bottomMargin = dp(2) })
     }

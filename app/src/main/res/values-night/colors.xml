@@ -14,6 +14,8 @@
     <color name="keyboard_muted_text">#B5B5BF</color>
     <color name="keyboard_selected">#A8CEFF</color>
     <color name="keyboard_selected_text">#102844</color>
+    <color name="drawing_eraser_selected">#F5A293</color>
+    <color name="drawing_eraser_selected_text">#36130D</color>
     <color name="keyboard_shadow">#141416</color>
     <color name="keyboard_popup">#55555A</color>
     <color name="keyboard_popup_text">#F4F4F6</color>

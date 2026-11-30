@@ -1,7 +1,9 @@
 package com.masuidrive.gestureime.drawing
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -31,5 +33,16 @@ class DrawingControlPartsTest {
         assertEquals(4, DrawingPenOptions.widths.size)
         assertEquals(.009f, DrawingPenOptions.widths[DrawingPenOptions.defaultWidthIndex])
         assertEquals(DrawingPenOptions.widths.sorted(), DrawingPenOptions.widths)
+    }
+
+    @Test fun selectedPenAndEraserHaveDistinctBackgroundColors() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val pen = DrawingToolButton(context).apply { bind(DrawingControl.PEN, selected = true, onClick = {}) }
+        val eraser = DrawingToolButton(context).apply { bind(DrawingControl.ERASER, selected = true, onClick = {}) }
+        val penColor = (pen.background as GradientDrawable).color!!.defaultColor
+        val eraserColor = (eraser.background as GradientDrawable).color!!.defaultColor
+        assertEquals(context.getColor(com.masuidrive.gestureime.R.color.keyboard_selected), penColor)
+        assertEquals(context.getColor(com.masuidrive.gestureime.R.color.drawing_eraser_selected), eraserColor)
+        assertNotEquals(penColor, eraserColor)
     }
 }

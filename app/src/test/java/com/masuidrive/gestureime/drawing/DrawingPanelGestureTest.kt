@@ -100,7 +100,11 @@ class DrawingPanelGestureTest {
 
         longPress(button(panel, "新しいキャンバス。長押しでキャンバス一覧"))
         assertEquals(height, panel.height)
-        assertTrue(find(panel, "保存した絵 1") != null)
+        panel.measure(exact(400), exact(500))
+        panel.layout(0, 0, 400, 500)
+        val thumbnail = button(panel, "保存した絵 1")
+        assertTrue(thumbnail.width > 0)
+        assertEquals(thumbnail.width, thumbnail.height)
         find(panel, "保存した絵 1")!!.performClick()
 
         assertEquals(original, panel.currentPageId())

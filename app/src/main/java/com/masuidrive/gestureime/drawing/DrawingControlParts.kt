@@ -43,8 +43,16 @@ class DrawingToolButton(context: Context) : AppCompatImageButton(context) {
         contentDescription = control.label + (control.longPressLabel?.let { "。長押しで$it" } ?: "")
         tooltipText = contentDescription
         isSelected = selected
-        val keyColor = context.getColor(if (selected) R.color.keyboard_selected else R.color.keyboard_key)
-        val inkColor = context.getColor(if (selected) R.color.keyboard_selected_text else R.color.keyboard_text)
+        val keyColor = context.getColor(when {
+            selected && control == DrawingControl.ERASER -> R.color.drawing_eraser_selected
+            selected -> R.color.keyboard_selected
+            else -> R.color.keyboard_key
+        })
+        val inkColor = context.getColor(when {
+            selected && control == DrawingControl.ERASER -> R.color.drawing_eraser_selected_text
+            selected -> R.color.keyboard_selected_text
+            else -> R.color.keyboard_text
+        })
         background = GradientDrawable().apply {
             cornerRadius = 8 * resources.displayMetrics.density
             setColor(keyColor)
