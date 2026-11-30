@@ -5,11 +5,13 @@
 - [x] ＋長押しで直接一覧を開き、キャンバス長押しで削除確認を出す。削除後も最低1枚を残す。
 - [x] Darkの選択中「全」を黒文字にし、消しゴムパレットをアイコンの高さへ揃える。
 - [x] 画像送信ボタンを上矢印にし、画面と説明の表記を揃える。
-- [ ] 最新変更を検証し、APKと製品ページを本番公開して再取得・公開面を確認する。
+- [x] 最新変更を検証し、APKと製品ページを本番公開して再取得・公開面を確認する。
 
 正方形ページのレビューで、白いキャンバス外の余白から描き始めると座標が端に丸められて線が保存される問題を発見。Androidとブラウザモックの両方で、描画領域外からの開始を拒否する。Androidには実ViewへのMotionEvent回帰テストを追加した。
 `DrawingPanelGestureTest` のfocused実行は成功。ブラウザの261×261pxページを344×261px領域に表示した状態で、ページ外の左余白をpointerdown/upしても保存データが変化しないことを確認した。
 最終コード `823090f` の `scripts/test-all.sh --parallel --connected` は3/3 PASS。初回はこのcheckoutで`ANDROID_HOME`未設定のためAndroid gateが起動前に停止し、SDK環境変数を指定して再実行した。直前のコードSHA `0b9233b` では接続テストの既存フレーク1件が初回失敗・同SHA再実行成功。修正コミットの独立レビューはCritical/Majorなし。エミュレータの実IMEで描画画面、＋長押しの一覧、サムネイル長押しの削除確認を撮影した（`evidence/v0162-native-*.png`）。実機確認ではない。
+GitHub Release `v0.16.2` へ直接APKを公開。再取得APKは39,003,491バイト、SHA-256 `24c05d0fb34729e174e083284ec3da6dd6b3f3f3d09445f4709b7af3a0b68e88` でローカル成果物と`cmp`一致。package `com.masuidrive.gestureime`、versionCode 58/versionName 0.16.2、arm64-v8a、minSdk 28、権限はRECORD_AUDIOと自動生成DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION。ソースbranchは`5c098d5`までpush。
+製品サイトcommit `377e5d435a3b69351243c6dc6e379a266c9aeb47`。公開前に4ファイルを`site/`とbyte比較し、Pages APIが同SHAを`built`と返した後、公開index/mock/manual/stylesをbyte比較して一致。公開モックは412pxでかなタップ`あ`・上フリック`う`、840pxでかなタップ`あ`。両幅で横はみ出し・欠落画像・page errorなし。PDH独立判定と人間による実機検収は別途保留のためticket closeは行わない。
 
 - [x] 新規ページの保存・表示を正方形にし、旧5:2ページを維持する。
 - [x] ペンと色指定消しゴムの先端に選択色を表示し、minimapに薄い枠を表示する。
