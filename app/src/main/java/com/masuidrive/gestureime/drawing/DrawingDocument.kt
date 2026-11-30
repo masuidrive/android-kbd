@@ -15,7 +15,7 @@ import java.util.UUID
 
 /** Edits remain vector operations. Each color is rasterized separately for selective erasing. */
 data class DrawingStroke(val color: Int, val width: Float, val points: List<Pair<Float, Float>>, val eraser: Boolean = false)
-data class DrawingPage(val id: String, val strokes: MutableList<DrawingStroke> = mutableListOf())
+data class DrawingPage(val id: String, val strokes: MutableList<DrawingStroke> = mutableListOf(), val heightRatio: Float = 0.4f)
 
 object DrawingPalette {
     val colors = intArrayOf(0xff202124.toInt(), 0xfff44336.toInt(), 0xffff9800.toInt(),
@@ -29,7 +29,7 @@ class DrawingRepository(context: Context) {
     init { load() }
 
     fun newPage(): DrawingPage {
-        val page = DrawingPage(UUID.randomUUID().toString())
+        val page = DrawingPage(UUID.randomUUID().toString(), heightRatio = 1f)
         pages.add(0, page)
         while (pages.size > 10) pages.removeAt(pages.lastIndex)
         save()
@@ -52,7 +52,7 @@ class DrawingRepository(context: Context) {
                 strokes.put(JSONObject().put("color", stroke.color).put("width", stroke.width.toDouble())
                     .put("eraser", stroke.eraser).put("points", points))
             }
-            array.put(JSONObject().put("id", page.id).put("strokes", strokes))
+            array.put(JSONObject().put("id", page.id).put("strokes", strokes).put("heightRatio", page.heightRatio.toDouble()))
         }
         val temp = File(file.parentFile, "${file.name}.tmp")
         temp.writeText(array.toString())
@@ -74,15 +74,16 @@ class DrawingRepository(context: Context) {
                         List(points.length()) { k -> points.getJSONArray(k).let { it.getDouble(0).toFloat() to it.getDouble(1).toFloat() } },
                         item.optBoolean("eraser"))
                 }
-                pages += DrawingPage(json.getString("id"), strokes)
+                val ratio = json.optDouble("heightRatio", 0.4).toFloat().takeIf { it.isFinite() && it in 0.2f..2f } ?: 0.4f
+                pages += DrawingPage(json.getString("id"), strokes, ratio)
             }
         }
     }
 }
 
-/** Coordinates are normalized to a fixed 5:2 canvas; composition order is fixed by palette index. */
+/** Coordinates are normalized per page; legacy pages retain 5:2, new pages are square. */
 fun renderDrawing(page: DrawingPage, size: Int = 1024, includeWhite: Boolean = false): Bitmap {
-    val imageHeight = (size * 0.4f).toInt().coerceAtLeast(1)
+    val imageHeight = (size * page.heightRatio).toInt().coerceAtLeast(1)
     val layers = DrawingPalette.colors.map { Bitmap.createBitmap(size, imageHeight, Bitmap.Config.ARGB_8888) }
     for (stroke in page.strokes) {
         if (stroke.points.isEmpty()) continue

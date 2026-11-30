@@ -3,7 +3,6 @@ package com.masuidrive.gestureime.drawing
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
 import android.view.InputDevice
@@ -11,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import com.masuidrive.gestureime.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -63,17 +63,19 @@ class DrawingPanelGestureTest {
         val canvas = canvas(panel)
         val miniX = canvas.width - 12
         val miniY = canvas.height - 12
+        val background = activity.getColor(R.color.keyboard_background)
 
-        assertNotEquals(Color.WHITE, pixel(canvas, miniX, miniY))
+        val minimapPixel = pixel(canvas, miniX, miniY)
+        assertNotEquals(background, minimapPixel)
         canvas.dispatchTouchEvent(single(MotionEvent.ACTION_DOWN, 130f, 180f, 0))
-        assertEquals(Color.WHITE, pixel(canvas, miniX, miniY))
+        assertEquals(background, pixel(canvas, miniX, miniY))
         canvas.dispatchTouchEvent(multi(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 130f, 240f, 10))
         canvas.dispatchTouchEvent(multi(MotionEvent.ACTION_MOVE, 90f, 300f, 20))
         canvas.dispatchTouchEvent(multi(MotionEvent.ACTION_POINTER_UP or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 90f, 300f, 30))
         canvas.dispatchTouchEvent(single(MotionEvent.ACTION_UP, 90f, 180f, 40))
 
         assertEquals(0, DrawingRepository(activity).pages.first().strokes.size)
-        assertNotEquals(Color.WHITE, pixel(canvas, miniX, miniY))
+        assertEquals(minimapPixel, pixel(canvas, miniX, miniY))
     }
 
     @Test fun newPageLongPressOpensTheFixedHeightCanvasListAndSelectsAPage() {

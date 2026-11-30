@@ -2,6 +2,9 @@ package com.masuidrive.gestureime.drawing
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import androidx.appcompat.widget.AppCompatImageButton
 import com.masuidrive.gestureime.R
@@ -30,7 +33,13 @@ object DrawingPenOptions {
 
 /** One compact, accessible icon button for the fixed-height drawing panel. */
 class DrawingToolButton(context: Context) : AppCompatImageButton(context) {
-    fun bind(control: DrawingControl, selected: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    private var tipColor: Int? = null
+    private var tipControl: DrawingControl? = null
+    private val tipPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    fun bind(control: DrawingControl, selected: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null, selectedTipColor: Int? = null) {
+        tipColor = selectedTipColor
+        tipControl = control
         setImageResource(control.icon)
         contentDescription = control.label + (control.longPressLabel?.let { "。長押しで$it" } ?: "")
         tooltipText = contentDescription
@@ -50,7 +59,31 @@ class DrawingToolButton(context: Context) : AppCompatImageButton(context) {
         })
         isClickable = true
         isFocusable = true
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val color = tipColor ?: return
+        val point = when (tipControl) {
+            DrawingControl.PEN -> 4.5f to 19f
+            DrawingControl.ERASER -> 5.5f to 15.5f
+            else -> return
+        }
+        val iconSize = minOf(width - paddingLeft - paddingRight, height - paddingTop - paddingBottom).toFloat()
+        val left = (width - iconSize) / 2f
+        val top = (height - iconSize) / 2f
+        val x = left + point.first / 24f * iconSize
+        val y = top + point.second / 24f * iconSize
+        tipPaint.style = Paint.Style.FILL
+        tipPaint.color = color
+        canvas.drawCircle(x, y, dp(3.5f), tipPaint)
+        tipPaint.style = Paint.Style.STROKE
+        tipPaint.strokeWidth = dp(0.7f)
+        tipPaint.color = Color.WHITE
+        canvas.drawCircle(x, y, dp(3.5f), tipPaint)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun dp(value: Float) = value * resources.displayMetrics.density
 }

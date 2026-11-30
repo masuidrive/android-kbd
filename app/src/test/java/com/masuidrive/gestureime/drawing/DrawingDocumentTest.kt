@@ -14,6 +14,26 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DrawingDocumentTest {
+    @Test fun newPagesAreSquareAndLegacyPagesKeepTheirWideShape() {
+        val context: Context = RuntimeEnvironment.getApplication()
+        val file = context.filesDir.resolve("drawings-v1.json")
+        file.writeText("""[{"id":"legacy","strokes":[]}]""")
+        val repository = DrawingRepository(context)
+        val legacy = repository.pages.single()
+        assertEquals(0.4f, legacy.heightRatio)
+        val square = repository.newPage()
+        assertEquals(1f, square.heightRatio)
+        val loaded = DrawingRepository(context).pages
+        assertEquals(1f, loaded.first().heightRatio)
+        assertEquals(0.4f, loaded.last().heightRatio)
+        val newBitmap = renderDrawing(loaded.first(), 128)
+        val oldBitmap = renderDrawing(loaded.last(), 128)
+        assertEquals(128, newBitmap.height)
+        assertEquals(51, oldBitmap.height)
+        newBitmap.recycle()
+        oldBitmap.recycle()
+    }
+
     @Test fun eleventhPageEvictsOldestAndSelectionDoesNotReorderUntilEdit() {
         val context: Context = RuntimeEnvironment.getApplication()
         context.filesDir.resolve("drawings-v1.json").delete()

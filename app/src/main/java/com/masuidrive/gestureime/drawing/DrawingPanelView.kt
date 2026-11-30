@@ -22,7 +22,7 @@ import com.masuidrive.gestureime.R
 import kotlin.math.max
 import kotlin.math.min
 
-/** Fixed-height IME drawing overlay. Stored 5:2 documents are cover-scaled inside white canvas. */
+/** Fixed-height IME drawing overlay. Legacy wide pages retain their original aspect ratio. */
 class DrawingPanelView(context: Context) : FrameLayout(context) {
     private val repository = DrawingRepository(context)
     private var page = repository.pages.firstOrNull() ?: repository.newPage()
@@ -89,10 +89,10 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
     private fun rebuildToolbar() {
         toolbar.removeAllViews()
         addTool(DrawingControl.NEW, onClick = ::newPage, onLongClick = ::showCanvasShortcut)
-        addTool(DrawingControl.PEN, selected = !erasing, onClick = {
-            erasing = false; eraseColor = null; hideOptions(); rebuildToolbar(); canvasView.invalidate()
+        addTool(DrawingControl.PEN, selected = !erasing, tipColor = DrawingPalette.colors[selectedColor], onClick = {
+            erasing = false; hideOptions(); rebuildToolbar(); canvasView.invalidate()
         }, onLongClick = ::showPenOptions)
-        addTool(DrawingControl.ERASER, selected = erasing, onClick = {
+        addTool(DrawingControl.ERASER, selected = erasing, tipColor = eraseColor?.let { DrawingPalette.colors[it] }, onClick = {
             erasing = true; eraseColor = null; hideOptions(); rebuildToolbar(); canvasView.invalidate()
         }, onLongClick = ::showEraserOptions)
         addTool(DrawingControl.UNDO, onClick = ::undo, onLongClick = ::redo)
@@ -100,8 +100,8 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
         addTool(DrawingControl.PASTE, onClick = { onPaste?.invoke(renderDrawing(page, includeWhite = true)) })
     }
 
-    private fun addTool(control: DrawingControl, selected: Boolean = false, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
-        toolbar.addView(DrawingToolButton(context).apply { bind(control, selected, onClick, onLongClick) },
+    private fun addTool(control: DrawingControl, selected: Boolean = false, tipColor: Int? = null, onClick: () -> Unit, onLongClick: (() -> Unit)? = null) {
+        toolbar.addView(DrawingToolButton(context).apply { bind(control, selected, onClick, onLongClick, tipColor) },
             LinearLayout.LayoutParams(dp(38), dp(38)).apply { bottomMargin = dp(4) })
     }
 
@@ -231,8 +231,8 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
             clampPan()
         }
         private fun documentBounds(): RectF {
-            val docWidth = 512f; val docHeight = docWidth * .4f
-            val scale = max(width / docWidth, height / docHeight) * zoom
+            val docWidth = 512f; val docHeight = docWidth * page.heightRatio
+            val scale = (if (page.heightRatio == 1f) min(width / docWidth, height / docHeight) else max(width / docWidth, height / docHeight)) * zoom
             val drawWidth = docWidth * scale; val drawHeight = docHeight * scale
             val left = (width - drawWidth) / 2f + panX; val top = (height - drawHeight) / 2f + panY
             return RectF(left, top, left + drawWidth, top + drawHeight)
@@ -244,7 +244,9 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
         }
         private fun point(event: MotionEvent): Pair<Float, Float> { val b = documentBounds(); return ((event.x - b.left) / b.width()).coerceIn(0f, 1f) to ((event.y - b.top) / b.height()).coerceIn(0f, 1f) }
         override fun onDraw(canvas: Canvas) {
-            canvas.drawColor(Color.WHITE); val rect = documentBounds()
+            canvas.drawColor(if (page.heightRatio == 1f) context.getColor(R.color.keyboard_background) else Color.WHITE)
+            val rect = documentBounds()
+            canvas.drawRect(rect, Paint().apply { color = Color.WHITE })
             if (bitmapPageId != page.id || bitmapStrokeCount != page.strokes.size) { bitmap?.recycle(); bitmap = renderDrawing(page, 512); bitmapPageId = page.id; bitmapStrokeCount = page.strokes.size }
             bitmap?.let { canvas.drawBitmap(it, null, rect, bitmapPaint) }
             if (drawing && current.isNotEmpty()) drawPreview(canvas, rect)
@@ -259,9 +261,12 @@ class DrawingPanelView(context: Context) : FrameLayout(context) {
         private fun drawMinimap(canvas: Canvas, document: RectF) {
             val inset = dp(7).toFloat()
             val miniWidth = min(dp(82).toFloat(), width * .28f)
-            val mini = RectF(width - miniWidth - inset, height - miniWidth * .4f - inset, width - inset, height - inset)
+            val mini = RectF(width - miniWidth - inset, height - miniWidth * page.heightRatio - inset, width - inset, height - inset)
             canvas.drawRoundRect(mini, dp(3).toFloat(), dp(3).toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x88eeeeee.toInt() })
             bitmap?.let { canvas.drawBitmap(it, null, mini, bitmapPaint) }
+            canvas.drawRoundRect(mini, dp(3).toFloat(), dp(3).toFloat(), Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat(); color = 0x99808080.toInt()
+            })
             val visible = RectF(((0f - document.left) / document.width()).coerceIn(0f, 1f), ((0f - document.top) / document.height()).coerceIn(0f, 1f), ((width - document.left) / document.width()).coerceIn(0f, 1f), ((height - document.top) / document.height()).coerceIn(0f, 1f))
             canvas.drawRect(RectF(mini.left + mini.width() * visible.left, mini.top + mini.height() * visible.top, mini.left + mini.width() * visible.right, mini.top + mini.height() * visible.bottom), Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1).toFloat(); color = 0xff4c4c50.toInt() })
         }

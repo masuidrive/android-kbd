@@ -2,6 +2,10 @@
 
 ## Checklist
 
+- [x] 新規ページの保存・表示を正方形にし、旧5:2ページを維持する。
+- [x] ペンと色指定消しゴムの先端に選択色を表示し、minimapに薄い枠を表示する。
+- [x] 画面のスクリーンショットを作り、正方形と選択色を目視確認する。
+
 - [x] 承認された縦ツールバー案に使うAndroidのアイコン部品を用意し、既存のアイコン資産・ライブラリの有無を確認する。
 - [x] ペン長押しで使う6色と4段階の太さを、既存の保存済み7色の読み込みを壊さない形で部品化する。
 - [x] 承認されたサンプルから、操作と既存データとの互換条件を仕様へ整理する。
@@ -49,3 +53,9 @@
 - 製品サイト: `masuidrive/masuidrive.jp` の `5b0b79c7bdc8240719913b0dc7c80b3474f7d6a9`。Pages APIは同SHAをbuiltと表示。公開index/manual/mock/stylesをコミットとbyte比較して一致。
 - 公開モック: 412pxで「あ」タップ→「あ」、上フリック→「あう」、Enter確定、お絵描き画面表示を確認。840pxで描画画面から戻り、両幅で横はみ出し・resource errorなし。
 - PDH独立判定と実機人間レビューは保留。ticket closeは行わない。
+
+## 2026/11/30 追加の画面修正
+
+利用者が新規ページを正方形にすることを明示指定。旧5:2ページは保存データに比率がないため5:2として読み込み、新規ページは比率1として保存する。選択色をペン・色指定消しゴムの先端に表示し、ミニマップの輪郭を薄く表示する。
+- focused Android単体テスト `DrawingDocumentTest` / `DrawingControlPartsTest` は成功。Browserモックで＋を押した直後の保存比率は1、画面キャンバス261×261px、ミニマップ82×82px。赤を選んだペン・消しゴムの先端と枠付きミニマップを `tickets/261129-131337-drawing-layer/evidence/drawing-square-preview.png` に撮影。
+- 最終変更で `DrawingDocumentTest`、`DrawingControlPartsTest`、`DrawingPanelGestureTest` のfocused test 12件が成功。正方形の外側はキーボード背景色になるため、minimap非表示の旧テストを実際の背景色と表示色の差を検証する形へ更新した。
