@@ -339,7 +339,7 @@ class CandidateStripViewTest {
     }
 
     private fun CandidateStripView.textView(text: String): TextView = allTextViews().single { it.text.toString() == text }
-    private fun CandidateStripView.candidateScroll(): HorizontalScrollView = getChildAt(2) as HorizontalScrollView
+    private fun CandidateStripView.candidateScroll(): HorizontalScrollView = getChildAt(3) as HorizontalScrollView
     private fun CandidateStripView.snippetAction(): ImageButton = getChildAt(0) as ImageButton
     private fun CandidateStripView.personalInfoAction(): ImageButton = getChildAt(1) as ImageButton
     private fun TextView.layers() = background as LayerDrawable

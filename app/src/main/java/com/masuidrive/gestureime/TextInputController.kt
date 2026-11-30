@@ -4,6 +4,10 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
+import android.graphics.Bitmap
+import androidx.core.content.FileProvider
+import java.io.File
+import java.util.UUID
 import android.icu.text.BreakIterator
 import android.text.InputType
 import android.view.KeyEvent
@@ -278,6 +282,26 @@ class TextInputController(
         finishComposition()
         val input = connection() ?: return
         if (!input.performContextMenuAction(android.R.id.paste)) input.commitText(text, 1)
+    }
+
+    /** Returns false when the editor does not advertise image input or rejects the URI. */
+    fun commitDrawingImage(bitmap: Bitmap): Boolean {
+        if (isPrivateField || editorInfo.contentMimeTypes.orEmpty().none {
+                ClipDescription.compareMimeTypes("image/png", it)
+            }) return false
+        val dir = File(context.cacheDir, "drawing-share").apply { mkdirs() }
+        val expiry = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        dir.listFiles()?.filter { it.lastModified() < expiry }?.forEach { it.delete() }
+        // Each commit gets its own URI: an editor may read the previous content later.
+        val file = File(dir, "${UUID.randomUUID()}.png")
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.drawing", file)
+        finishComposition()
+        return connection()?.commitContent(
+            InputContentInfo(uri, ClipDescription("お絵描き", arrayOf("image/png"))),
+            InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION,
+            null,
+        ) ?: false
     }
 
     fun sendModifiedKey(label: String, modifier: Modifier) {

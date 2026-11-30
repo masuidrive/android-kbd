@@ -1,17 +1,23 @@
 package com.masuidrive.gestureime
 
 import android.content.res.ColorStateList
+import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InputContentInfo
 import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatEditText
 import androidx.core.view.ViewCompat
 
 class ImeTestActivity : AppCompatActivity() {
@@ -86,6 +92,14 @@ class ImeTestActivity : AppCompatActivity() {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_POSTAL_ADDRESS
             }, matchWidth())
             addView(TextView(context).apply {
+                text = "画像入力（お絵描きの貼り付けを確認）"
+                setTextColor(getColor(R.color.setup_heading))
+                setPadding(0, (16 * density).toInt(), 0, 0)
+            }, matchWidth())
+            addView(DrawingImageTestField(this@ImeTestActivity).apply {
+                hint = "ここに絵を貼り付け"
+            }, matchWidth())
+            addView(TextView(context).apply {
                 text = getString(R.string.ime_test_private_input)
                 setTextColor(getColor(R.color.setup_heading))
                 val top = (16 * density).toInt()
@@ -156,4 +170,33 @@ class ImeTestActivity : AppCompatActivity() {
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT,
     )
+}
+
+/** Test editor that advertises PNG support and reports the received image size. */
+private class DrawingImageTestField(context: android.content.Context) : AppCompatEditText(context) {
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? {
+        val base = super.onCreateInputConnection(outAttrs) ?: return null
+        outAttrs.contentMimeTypes = arrayOf("image/png")
+        return object : InputConnectionWrapper(base, true) {
+            override fun commitContent(content: InputContentInfo, flags: Int, opts: Bundle?): Boolean {
+                return try {
+                    val granted = flags and InputConnection.INPUT_CONTENT_GRANT_READ_URI_PERMISSION != 0
+                    if (granted) content.requestPermission()
+                    try {
+                        val bytes = context.contentResolver.openInputStream(content.contentUri)?.use { it.readBytes() }
+                            ?: return false
+                        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return false
+                        val description = "画像を受信: ${image.width}×${image.height} PNG"
+                        image.recycle()
+                        post { setText(description) }
+                        true
+                    } finally {
+                        if (granted) content.releasePermission()
+                    }
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
+    }
 }

@@ -17,6 +17,7 @@ import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.util.Consumer
@@ -31,6 +32,7 @@ import com.masuidrive.gestureime.conversion.ConversionCandidateSource
 import com.masuidrive.gestureime.conversion.ConversionEngine
 import com.masuidrive.gestureime.conversion.ConversionState
 import com.masuidrive.gestureime.conversion.MozcConversionEngine
+import com.masuidrive.gestureime.drawing.DrawingPanelView
 import com.masuidrive.gestureime.keyboard.EmojiLayerHorizontalGeometry
 import com.masuidrive.gestureime.keyboard.KeyAction
 import com.masuidrive.gestureime.keyboard.KeyboardActionSink
@@ -82,6 +84,8 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
     private var inlineSuggestionViews = emptyList<View?>()
     private var voicePanel: VoicePanelView? = null
     private var personalInfoPanel: PersonalInfoPickerView? = null
+    private var drawingPanel: DrawingPanelView? = null
+    private var drawingPanelVisible = false
     private var publicEmojiPicker: EmojiPickerView? = null
     private var privateEmojiPicker: EmojiPickerView? = null
     private var emojiPickerBottomMask: View? = null
@@ -260,6 +264,7 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
             it.setOnCandidateLongPressed(::onCandidateLongPressed)
             it.setOnPickerRequested(::showSavedValuePicker)
             it.setOnPickerDismissed(::dismissPersonalInfoPicker)
+            it.setOnDrawingRequested(::showDrawingPanel)
             it.visibility = if (textController.isPrivateField) View.INVISIBLE else View.VISIBLE
             candidateStrip = it
         }
@@ -318,6 +323,19 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
             it.visibility = View.GONE
             personalInfoPanel = it
         }
+        val drawing = DrawingPanelView(this).also {
+            it.visibility = View.GONE
+            it.onBack = ::dismissDrawingPanel
+            it.onPaste = { bitmap ->
+                try {
+                    val sent = runCatching { textController.commitDrawingImage(bitmap) }.getOrDefault(false)
+                    if (!sent) {
+                        Toast.makeText(this, "この入力欄は画像の貼り付けに対応していません", Toast.LENGTH_SHORT).show()
+                    }
+                } finally { bitmap.recycle() }
+            }
+            drawingPanel = it
+        }
         setVoiceUi(if (textController.isPrivateField) VoiceUiState.Hidden else voiceController.initialState().toUiState())
         val content = LinearLayout(this).apply {
             id = R.id.ime_input_root
@@ -330,6 +348,7 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
             updateEmojiPickerLayout(candidateHeight)
             updateVoicePanelLayout(candidateHeight)
             updatePersonalInfoPanelLayout(candidateHeight)
+            updateDrawingPanelLayout(candidateHeight)
         }
         return IntrinsicImeInputRoot(
             context = this,
@@ -364,6 +383,10 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
                 gravity = android.view.Gravity.TOP
                 topMargin = candidateHeight
             })
+            addView(drawing, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                initialPickerHeight,
+            ).apply { gravity = android.view.Gravity.TOP })
             updateEmojiPickerVisibility()
         }
     }
@@ -433,6 +456,32 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
         if (personalInfoPanel?.layoutParams?.height != personalPanelHeight) {
             updatePersonalInfoPanelLayout(candidateHeight, measuredWidth)
         }
+        updateDrawingPanelLayout(candidateHeight, measuredWidth)
+    }
+
+    private fun updateDrawingPanelLayout(candidateHeight: Int, measuredWidth: Int? = null) {
+        val keyboard = keyboardView ?: return
+        val desiredHeight = candidateHeight + (measuredWidth?.let(keyboard::emojiPickerOverlayHeightForWidth)
+            ?: keyboard.emojiPickerOverlayHeight()).toInt()
+        val panel = drawingPanel ?: return
+        val params = panel.layoutParams as? FrameLayout.LayoutParams ?: return
+        if (params.height != desiredHeight) {
+            params.height = desiredHeight
+            panel.layoutParams = params
+        }
+    }
+
+    private fun showDrawingPanel() {
+        if (textController.isPrivateField || !savedValuePickerActionsAvailable()) return
+        dismissPersonalInfoPicker()
+        drawingPanelVisible = true
+        updateEmojiPickerVisibility()
+    }
+
+    private fun dismissDrawingPanel() {
+        drawingPanelVisible = false
+        updateEmojiPickerVisibility()
+        showCandidateState()
     }
 
     private fun updateEmojiLayerRailProxyLayout(candidateHeight: Int, measuredWidth: Int, viewportHeight: Int) {
@@ -503,7 +552,7 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
         val isEmoji = keyboardMode == KeyboardMode.EMOJI
         val isVoice = keyboardMode == KeyboardMode.VOICE
         val isPrivate = ::textController.isInitialized && textController.isPrivateField
-        candidateStrip?.visibility = if (isEmoji || isVoice || (isPrivate && !inlineSuggestionController.isActive)) {
+        candidateStrip?.visibility = if (isEmoji || isVoice || drawingPanelVisible || (isPrivate && !inlineSuggestionController.isActive)) {
             View.INVISIBLE
         } else {
             View.VISIBLE
@@ -514,6 +563,7 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
         emojiPickerBottomMask?.visibility = if (isEmoji) View.VISIBLE else View.GONE
         emojiLayerRailProxy?.visibility = if (isEmoji) View.VISIBLE else View.GONE
         voicePanel?.visibility = if (isVoice && !isPrivate) View.VISIBLE else View.GONE
+        drawingPanel?.visibility = if (drawingPanelVisible && !isPrivate && !isEmoji && !isVoice) View.VISIBLE else View.GONE
         updatePersonalInfoPanelVisibility()
         val enteredEmojiLayer = shouldResetEmojiPickerOnVisibilityTransition(emojiPickerVisible, isEmoji)
         emojiPickerVisible = isEmoji
@@ -968,6 +1018,7 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        dismissDrawingPanel()
         clearInlineSuggestions(restoreCandidates = false)
         restorePersonalInfoAfterInputViewRestart =
             restorePersonalInfoAfterInputViewRestart || discardPersonalInfoPicker()
@@ -986,6 +1037,7 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
         super.onStartInputView(info, restarting)
         val restorePersonalInfo = restorePersonalInfoAfterInputViewRestart || discardPersonalInfoPicker()
         restorePersonalInfoAfterInputViewRestart = false
+        drawingPanelVisible = false
         if (keyboardMode == KeyboardMode.VOICE) cancelVoiceSession() else cancelVoiceHold()
         if (editorKeyboardMode == null) selectKeyboardModeForEditor(info)
         keyboardMode = editorKeyboardMode ?: ImePreferences.getLastKeyboardMode(this)
@@ -1012,6 +1064,7 @@ open class ImeService : InputMethodService(), KeyboardActionSink, VoiceHoldSink 
         clearInlineSuggestions(restoreCandidates = false)
         discardPersonalInfoPicker()
         restorePersonalInfoAfterInputViewRestart = false
+        drawingPanelVisible = false
         if (keyboardMode == KeyboardMode.VOICE) cancelVoiceSession() else cancelVoiceHold()
         invalidateConversion(clearComposing = false)
         invalidateEnglish(clearComposing = false)
