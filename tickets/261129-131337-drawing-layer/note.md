@@ -11,7 +11,7 @@
 
 - 利用者は縦ツールバー、6色と4段階の太さ、長押し操作、白い描画領域への×とミニマップの重ね表示、キャンバス一覧の画面案を承認した。今回の依頼は最初に部品を用意する段階とし、画面統合とビルドは次の段階に残す。
 - 既存のAndroid UIに汎用アイコンライブラリはなく、4個のベクター資産とTextViewの記号を使う。サンプルの線アイコンは独自SVG。外部依存を増やさず、Androidベクター資産を共通部品として追加する。
-- 部品は `DrawingControlParts.kt` と8個の `ic_drawing_*.xml`。色選択は保存データの色番号0/1/2/4/5/6を表示し、従来の黄（番号3）は読み込み可能なまま残す。太さは0.0045/0.009/0.017/0.028の4段階で、従来の太さ0.009を既定にする。
+- 部品は `DrawingControlParts.kt` と7個の新しい `ic_drawing_*.xml`、既存のペンアイコン `ic_drawing.xml`。色選択は保存データの色番号0/1/2/4/5/6を表示し、従来の黄（番号3）は読み込み可能なまま残す。太さは0.0045/0.009/0.017/0.028の4段階で、従来の太さ0.009を既定にする。
 - `JAVA_HOME=/opt/homebrew/Cellar/openjdk@17/17.0.17/libexec/openjdk.jdk/Contents/Home ANDROID_HOME=/Users/masuidrive/Library/Android/sdk ./gradlew :app:testDebugUnitTest --tests 'com.masuidrive.gestureime.drawing.DrawingControlPartsTest' --no-daemon` → `BUILD SUCCESSFUL in 11s`。2件の部品テストでアイコン読み込み、長押しラベル、保存色番号、太さの順を確認。
 - 旧「全消去」の新しい縦ツールバー内の置き場は、全体の画面統合前に決める。既存の消しゴム長押し「全色を消す」は線を消す操作であり、ページ全消去とは別。
 

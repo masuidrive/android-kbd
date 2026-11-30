@@ -10,7 +10,7 @@ import com.masuidrive.gestureime.R
 enum class DrawingControl(val icon: Int, val label: String, val longPressLabel: String? = null) {
     NEW(R.drawable.ic_drawing_new, "新しいキャンバス", "キャンバス一覧"),
     CANVASES(R.drawable.ic_drawing_canvases, "キャンバス一覧"),
-    PEN(R.drawable.ic_drawing_pen, "ペン", "色と太さを選ぶ"),
+    PEN(R.drawable.ic_drawing, "ペン", "色と太さを選ぶ"),
     ERASER(R.drawable.ic_drawing_eraser, "消しゴム", "消す色を選ぶ"),
     UNDO(R.drawable.ic_drawing_undo, "元に戻す", "やり直す"),
     REDO(R.drawable.ic_drawing_redo, "やり直す"),
